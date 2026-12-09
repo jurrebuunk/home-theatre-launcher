@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(home-theatre-launcher VERSION 0.2.2 LANGUAGES C CXX)
+project(home-theatre-launcher VERSION 0.2.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -169,7 +169,7 @@ install(TARGETS home-theatre-launcher RUNTIME DESTINATION bin)
 
 if(HTL_BUILD_TESTS)
     enable_testing()
-    foreach(t tst_config tst_lifecycle tst_input tst_network tst_idle tst_sound tst_moonlight tst_library)
+    foreach(t tst_config tst_lifecycle tst_input tst_network tst_idle tst_sound tst_moonlight tst_library tst_gameinfo)
         qt_add_executable(${t} tests/${t}.cpp)
         target_link_libraries(${t} PRIVATE htl_core Qt6::Test)
         add_test(NAME ${t} COMMAND ${t})

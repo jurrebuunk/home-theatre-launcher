@@ -43,13 +43,16 @@ QString shorten(const QString &text, int limit = 260)
 
 GameInfo::GameInfo(const Config *config, bool demo, QObject *parent)
     : QObject(parent)
-    , m_config(config)
     , m_demo(demo)
 {
     const QVariantMap s = config->scraper();
     m_enabled = s.value("enable").toBool() && !demo;
+    if (!m_enabled)
+        return;
+
     m_language = s.value("language").toString();
-    if (m_language.isEmpty())
+    static const QRegularExpression languageCode(QStringLiteral("\\A[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\z"));
+    if (!languageCode.match(m_language).hasMatch())
         m_language = QStringLiteral("en");
     if (const QString keyFile = s.value("steamGridDbKeyFile").toString(); !keyFile.isEmpty()) {
         QFile f(keyFile);
@@ -58,8 +61,7 @@ GameInfo::GameInfo(const Config *config, bool demo, QObject *parent)
         else
             qCWarning(lcInfo) << "cannot read" << keyFile;
     }
-    if (m_enabled)
-        m_net = new QNetworkAccessManager(this);
+    m_net = new QNetworkAccessManager(this);
 }
 
 // ---------------------------------------------------------------- helpers
@@ -115,7 +117,12 @@ QString GameInfo::dir() const
 
 QString GameInfo::keyFor(const QString &kind, const QString &title, const QString &file) const
 {
-    const QString base = kind + QLatin1Char(':') + (file.isEmpty() ? normalized(title) : file);
+    QString base = kind + QLatin1Char(':') + (file.isEmpty() ? normalized(title) : file);
+    // Results without a key or in another language must not hide new metadata.
+    if (kind == QLatin1String("wii"))
+        base += QLatin1Char(':') + m_language;
+    if (!m_sgdbKey.isEmpty())
+        base += QLatin1String(":sgdb");
     return kind + QLatin1Char('-')
         + QString::fromLatin1(QCryptographicHash::hash(base.toUtf8(), QCryptographicHash::Sha1).toHex().left(16));
 }
@@ -163,6 +170,7 @@ QVariantMap GameInfo::info(const QString &kind, const QString &title, const QStr
     const QVariantMap e = m_entries.value(key);
     const bool stale = e.isEmpty()
         || (e.value("description").toString().isEmpty() && e.value("hero").toString().isEmpty()
+            && e.value("art").toString().isEmpty()
             && QDateTime::currentMSecsSinceEpoch() - e.value("checked").toLongLong() > RetryAfterMs);
     if (stale && !m_pending.contains(key)) {
         m_pending.insert(key);
@@ -181,7 +189,8 @@ QVariantMap GameInfo::info(const QString &kind, const QString &title, const QStr
 QNetworkReply *GameInfo::get(const QString &url, bool authorized)
 {
     QNetworkRequest req{QUrl(url)};
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("home-theatre-launcher/" HTL_INFO_VERSION));
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral(
+        "home-theatre-launcher/" HTL_INFO_VERSION " (+https://github.com/jurrebuunk/home-theatre-launcher)"));
     req.setTransferTimeout(TimeoutMs);
     if (authorized)
         req.setRawHeader("Authorization", "Bearer " + m_sgdbKey);
@@ -227,25 +236,28 @@ void GameInfo::next()
         wikipedia(job, entry, 0);
         return;
     }
+    QStringList regions{gameTdbRegion(id), QStringLiteral("EN"), QStringLiteral("US")};
+    regions.removeDuplicates();
+    gameTdb(job, entry, id, regions);
+}
+
+void GameInfo::gameTdb(const Job &job, QVariantMap entry, const QString &id, QStringList regions)
+{
+    if (regions.isEmpty()) {
+        wikipedia(job, entry, 0);
+        return;
+    }
+    const QString region = regions.takeFirst();
     const QString art = job.key + QStringLiteral("-cover.png");
-    const QStringList regions{gameTdbRegion(id), QStringLiteral("EN"), QStringLiteral("US")};
-    auto tryRegion = std::make_shared<std::function<void(int)>>();
-    *tryRegion = [this, job, entry, id, art, regions, tryRegion](int i) mutable {
-        if (i >= regions.size()) {
-            wikipedia(job, entry, 0);
-            return;
-        }
-        download(QStringLiteral("https://art.gametdb.com/wii/cover/%1/%2.png").arg(regions.at(i), id),
-                 dir() + QLatin1Char('/') + art, [this, job, entry, art, i, tryRegion](bool ok) mutable {
-                     if (ok) {
-                         entry.insert("art", art);
-                         wikipedia(job, entry, 0);
-                     } else {
-                         (*tryRegion)(i + 1);
-                     }
-                 });
-    };
-    (*tryRegion)(0);
+    download(QStringLiteral("https://art.gametdb.com/wii/cover/%1/%2.png").arg(region, id),
+             dir() + QLatin1Char('/') + art, [this, job, entry, id, art, regions](bool ok) mutable {
+                 if (ok) {
+                     entry.insert("art", art);
+                     wikipedia(job, entry, 0);
+                 } else {
+                     gameTdb(job, entry, id, regions);
+                 }
+             });
 }
 
 void GameInfo::steam(const Job &job, QVariantMap entry)
@@ -292,7 +304,9 @@ void GameInfo::steam(const Job &job, QVariantMap entry)
 void GameInfo::wikipedia(const Job &job, QVariantMap entry, int attempt)
 {
     const QString title = GameLibrary::titleFor(job.file.isEmpty() ? job.title : QFileInfo(job.file).fileName());
-    const QStringList candidates{title, title + QStringLiteral(" (video game)")};
+    QStringList candidates{title};
+    if (m_language == QLatin1String("en"))
+        candidates.append(title + QStringLiteral(" (video game)"));
     if (attempt >= candidates.size()) {
         steamGridDb(job, entry);
         return;
@@ -305,7 +319,8 @@ void GameInfo::wikipedia(const Job &job, QVariantMap entry, int attempt)
         r->deleteLater();
         const QJsonObject o = QJsonDocument::fromJson(r->readAll()).object();
         const QString extract = o.value("extract").toString();
-        if (o.value("type").toString() == QLatin1String("standard") && extract.contains(QLatin1String("game"))) {
+        if (o.value("type").toString() == QLatin1String("standard") && !extract.isEmpty()
+            && (m_language != QLatin1String("en") || extract.contains(QLatin1String("game"), Qt::CaseInsensitive))) {
             entry.insert("description", shorten(extract));
             steamGridDb(job, entry);
         } else {

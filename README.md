@@ -357,6 +357,36 @@ behavior.moonlight = {
 };
 ```
 
+### Online game metadata
+
+Game descriptions and wide backgrounds are optional and off by default.
+Enable them in `services.home-theatre-launcher`:
+
+```nix
+behavior.scraper = {
+  enable = true;
+  language = "en"; # Wikipedia language for Wii descriptions; Steam uses English
+  # steamGridDbKeyFile = "/run/secrets/steamgriddb-api-key";
+};
+```
+
+- **Moonlight:** matching Steam games get a short description and a wide
+  background from the Steam store. Box art still comes from the streaming PC.
+- **Wii:** Wikipedia supplies descriptions. If no cover image sits next to
+  the game, GameTDB supplies box art when the launcher can read the disc ID
+  (e.g. from an ISO, RVZ or WBFS file). Local images take precedence.
+- **Optional SteamGridDB:** adds wide backgrounds for Wii games and for
+  streamed games without a Steam background. Generate an API key in
+  [SteamGridDB](https://www.steamgriddb.com/) under **Preferences → API**.
+  Put it in a file readable only by the launcher user (or through a secrets
+  manager) and set `steamGridDbKeyFile` to the quoted absolute path. Don't put
+  the key itself in the Nix config or store.
+
+Lookups send game titles to Steam, Wikipedia or SteamGridDB and disc IDs to
+GameTDB; they don't upload game files. Results are cached under
+`$XDG_CACHE_HOME/home-theatre-launcher/info/` (`~/.cache` by default). If a
+match is unavailable, the library still works with its existing artwork.
+
 ### Sound
 
 The speaker icon in the status row (and **Sound** in the in-app menu) shows

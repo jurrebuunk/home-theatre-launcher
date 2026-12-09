@@ -14,7 +14,7 @@ class QNetworkReply;
 
 // Looks up a short description and a wide background picture for games, so
 // the libraries can show them under the title and behind it. Results are
-// cached in ~/.cache/home-theatre-launcher/info/ and only looked up once.
+// cached in ~/.cache/home-theatre-launcher/info/.
 //
 //   PC games (game streaming): Steam store search → short description and
 //     the game's library hero (3840×1240). Nothing for non-Steam names.
@@ -67,12 +67,12 @@ private:
     void next();
     void finish(const Job &job, QVariantMap entry);
     void steam(const Job &job, QVariantMap entry);
+    void gameTdb(const Job &job, QVariantMap entry, const QString &id, QStringList regions);
     void wikipedia(const Job &job, QVariantMap entry, int attempt);
     void steamGridDb(const Job &job, QVariantMap entry);
     void download(const QString &url, const QString &path, std::function<void(bool)> done);
     QNetworkReply *get(const QString &url, bool authorized = false);
 
-    const Config *m_config;
     bool m_enabled = false;
     bool m_demo = false;
     QString m_language;

@@ -236,6 +236,7 @@ let
       overlay = b.overlay;
       notifications = b.notifications;
       moonlight = b.moonlight;
+      scraper = dropNulls b.scraper;
       sound = b.sound // { pactl = "${pkgs.pulseaudio}/bin/pactl"; };
       idle = {
         inherit (b.idle) enable timeout showStatus;
@@ -545,6 +546,20 @@ in
         '';
         refreshSeconds = opt pos 5 "How often the library checks its hosts (online, running app) while open.";
         pairTimeout = opt pos 180 "Seconds to wait for the PIN to be entered on the host.";
+      };
+      scraper = {
+        enable = mkEnableOption ''
+          game metadata lookups (sends game titles and Wii disc IDs to third-party services)
+        '';
+        language = opt (types.strMatching "^[a-z][a-z0-9]*(-[a-z0-9]+)*$") "en" ''
+          Wikipedia language code for Wii descriptions, e.g. `"en"` or `"nl"`.
+          Steam descriptions use English regardless of this setting.
+        '';
+        steamGridDbKeyFile = opt (types.nullOr (types.strMatching "^/.+")) null ''
+          Optional absolute path (as a quoted string) to a runtime file containing
+          a SteamGridDB API key. Keep the key outside the Nix store and make the
+          file readable by the launcher user. Only the path goes into the generated config.
+        '';
       };
       notifications = {
         enable = opt types.bool true ''
