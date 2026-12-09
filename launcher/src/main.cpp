@@ -11,6 +11,7 @@
 #include "lifecycle/SystemdBackend.h"
 #include "library/GameLibrary.h"
 #include "library/SaveStates.h"
+#include "library/GameInfo.h"
 #include "state/Prefs.h"
 #include "moonlight/MoonlightLibrary.h"
 #include "network/NetworkSettings.h"
@@ -140,6 +141,7 @@ int main(int argc, char *argv[])
     GameLibrary games(&config, &life, demo);
     games.setPrefs(&prefs);
     SaveStates saves(&config, &life, &overlay, &prefs, demo);
+    GameInfo gameInfo(&config, demo);
     input.setSwapButtons(prefs.swapAB());
     if (demo)
         input.setDemoControllers({QVariantMap{{"player", 1}, {"name", "Xbox Wireless Controller"}, {"glyphs", "xbox"},
@@ -203,6 +205,7 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("Games"), &games);
     ctx->setContextProperty(QStringLiteral("Prefs"), &prefs);
     ctx->setContextProperty(QStringLiteral("Saves"), &saves);
+    ctx->setContextProperty(QStringLiteral("Info"), &gameInfo);
     ctx->setContextProperty(QStringLiteral("Clock"), &clock);
     ctx->setContextProperty(QStringLiteral("Input"), &input);
     ctx->setContextProperty(QStringLiteral("Control"), &control);

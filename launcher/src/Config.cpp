@@ -125,6 +125,7 @@ void Config::setDefaults()
         {"criticalRepeatMinutes", 5},
     };
     m_moonlight = {{"discovery", true}, {"refreshSeconds", 5}, {"pairTimeout", 180}};
+    m_scraper = {{"enable", false}, {"language", "en"}, {"steamGridDbKeyFile", QString()}};
     m_overlay = {
         {"enable", true}, {"gamepadCodes", QStringList{"BTN_MODE"}}, {"keyboardCodes", QStringList{"KEY_HOMEPAGE"}},
         {"dim", 0.5}, {"grabControllers", true},
@@ -212,6 +213,7 @@ bool Config::loadJson(const QByteArray &json)
     m_sound = merged(m_sound, behavior.value("sound").toMap());
     m_notifications = merged(m_notifications, behavior.value("notifications").toMap());
     m_moonlight = merged(m_moonlight, behavior.value("moonlight").toMap());
+    m_scraper = merged(m_scraper, behavior.value("scraper").toMap());
     if (m_moonlight.value("refreshSeconds").toInt() <= 0 || m_moonlight.value("pairTimeout").toInt() <= 0)
         m_errors << QStringLiteral("behavior.moonlight: refreshSeconds and pairTimeout must be > 0");
     if (m_sound.value("step").toInt() <= 0 || m_sound.value("maxVolume").toInt() <= 0 || m_sound.value("maxVolume").toInt() > 150)

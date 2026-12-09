@@ -12,7 +12,9 @@ FocusScope {
     readonly property bool showGrid: gameModel.count > 0
     readonly property var focused: showGrid && row.currentIndex >= 0 && row.currentIndex < gameModel.count
                                    ? gameModel.get(row.currentIndex) : null
-    readonly property string backdrop: focused && focused.art ? focused.art : Theme.picture(app ? app.backdrop : "")
+    readonly property var focusedInfo: focused ? (Info.revision, Info.info("wii", focused.name, focused.path)) : ({})
+    readonly property string backdrop: focusedInfo.hero ? focusedInfo.hero
+                                     : focused && focused.art ? focused.art : Theme.picture(app ? app.backdrop : "")
     readonly property real scrim: Theme.layout.backdrop.scrim
 
     function focusDefault() {
@@ -25,7 +27,8 @@ FocusScope {
         const games = root.app ? Games.games(root.app.id) : []
         gameModel.clear()
         for (const g of games)
-            gameModel.append({ name: g.name, path: g.path, art: g.art || "", running: false })
+            gameModel.append({ name: g.name, path: g.path, art: g.art || Info.info("wii", g.name, g.path).art || "",
+                               own: g.art || "", running: false })
         const i = games.findIndex(g => g.path === keep)
         row.currentIndex = games.length > 0 ? Math.max(0, i) : -1
     }
@@ -35,6 +38,20 @@ FocusScope {
     }
 
     // Rescan when back from a game (files may have been added meanwhile).
+    // Box art found by the scraper for games without a picture of their own.
+    Connections {
+        target: Info
+        function onChanged() {
+            for (let i = 0; i < gameModel.count; ++i) {
+                const g = gameModel.get(i)
+                if (g.own === "") {
+                    const art = Info.info("wii", g.name, g.path).art || ""
+                    if (art !== g.art)
+                        gameModel.setProperty(i, "art", art)
+                }
+            }
+        }
+    }
     readonly property bool live: Life.state === "launcher"
     onLiveChanged: if (live) reload()
     Component.onCompleted: reload()
@@ -87,6 +104,16 @@ FocusScope {
             wrapMode: Text.WordWrap
             maximumLineCount: 2
             text: root.focused ? root.focused.name : "No games found"
+        }
+        Label {
+            visible: root.showGrid && text !== ""
+            role: "body"
+            font.pixelSize: Theme.px(28)
+            width: Theme.px(1000)
+            wrapMode: Text.WordWrap
+            maximumLineCount: 3
+            lineHeight: 1.2
+            text: root.focusedInfo.description || ""
         }
         Label {
             visible: !root.showGrid

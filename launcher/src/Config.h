@@ -104,6 +104,7 @@ public:
     QVariantMap sound() const { return m_sound; }
     QVariantMap notifications() const { return m_notifications; }
     QVariantMap moonlight() const { return m_moonlight; }
+    QVariantMap scraper() const { return m_scraper; }
     // The first app of type moonlight, or null.
     const AppSpec *moonlightApp() const;
     QList<int> selectKeys() const { return m_selectKeys; }
@@ -122,7 +123,7 @@ private:
 
     QList<AppSpec> m_apps;
     QVariantMap m_colors, m_fonts, m_layout, m_input, m_bluetooth, m_internet, m_clock, m_network, m_idle, m_overlay, m_sound,
-        m_notifications, m_moonlight;
+        m_notifications, m_moonlight, m_scraper;
     QList<int> m_selectKeys, m_backKeys;
     QStringList m_errors;
 };

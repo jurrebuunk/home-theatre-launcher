@@ -64,10 +64,12 @@ qt_add_library(htl_core STATIC
     src/moonlight/MoonlightLibrary.cpp src/moonlight/MoonlightLibrary.h
     src/library/GameLibrary.cpp src/library/GameLibrary.h
     src/library/SaveStates.cpp src/library/SaveStates.h
+    src/library/GameInfo.cpp src/library/GameInfo.h
     src/state/Prefs.cpp src/state/Prefs.h
     "${PROTO_HEADER}" "${PROTO_CODE}"
 )
 target_include_directories(htl_core PUBLIC src "${PROTO_DIR}")
+target_compile_definitions(htl_core PRIVATE HTL_INFO_VERSION="${PROJECT_VERSION}")
 target_link_libraries(htl_core PUBLIC
     Qt6::Core Qt6::Gui Qt6::Quick Qt6::DBus Qt6::Network Qt6::Svg
     LayerShellQtInterface

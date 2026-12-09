@@ -19,9 +19,12 @@ FocusScope {
     readonly property var runningApp: Moonlight.apps.find(a => a.running) || null
     readonly property bool showGrid: hasHost && cur.state === "online" && Moonlight.apps.length > 0
     readonly property var focusedApp: showGrid ? appAt(row.currentIndex) : null
+    // Scraped description and wide art (behavior.scraper); re-read when lookups finish.
+    readonly property var focusedInfo: focusedApp ? (Info.revision, Info.info("stream", focusedApp.name)) : ({})
     // The last game played on this host stays behind the "asleep" / "offline" states.
     readonly property var recent: Prefs.recent[(Cfg.apps.find(a => a.type === "moonlight") || {}).id] || null
-    readonly property string backdrop: focusedApp && focusedApp.art ? focusedApp.art
+    readonly property string backdrop: focusedInfo.hero ? focusedInfo.hero
+                                     : focusedApp && focusedApp.art ? focusedApp.art
                                      : recent && recent.host === cur.uuid ? recent.art || "" : ""
     readonly property string st: !hasHost ? "none"
                                : cur.state === "online" ? (Moonlight.loadingApps ? "loading" : Moonlight.apps.length ? "ok" : "empty")
@@ -144,8 +147,10 @@ FocusScope {
         }
         const keep = row.currentIndex >= 0 && row.currentIndex < appModel.count ? appModel.get(row.currentIndex).appId : -1
         appModel.clear()
-        for (const a of apps)
+        for (const a of apps) {
             appModel.append({ appId: a.id, name: a.name, art: a.art, running: a.running })
+            Info.info("stream", a.name) // look them all up ahead of browsing
+        }
         let i = apps.findIndex(a => a.id === keep)
         if (i < 0) {
             const recent = Prefs.recent[Cfg.apps.find(a => a.type === "moonlight").id]
@@ -234,6 +239,16 @@ FocusScope {
                     default: return root.cur.canWake ? n + " is asleep" : n + " is offline"
                     }
                 }
+            }
+            Label {
+                visible: root.showGrid && text !== ""
+                role: "body"
+                font.pixelSize: Theme.px(28)
+                width: Theme.px(1000)
+                wrapMode: Text.WordWrap
+                maximumLineCount: 3
+                lineHeight: 1.2
+                text: root.focusedInfo.description || ""
             }
             Label {
                 role: "body"

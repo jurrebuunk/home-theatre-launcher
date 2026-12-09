@@ -1,0 +1,361 @@
+#include "GameInfo.h"
+
+#include "Config.h"
+#include "library/GameLibrary.h"
+
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLoggingCategory>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QRegularExpression>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QTextDocumentFragment>
+#include <QUrl>
+#include <QUrlQuery>
+
+Q_LOGGING_CATEGORY(lcInfo, "htl.info")
+
+namespace {
+constexpr int TimeoutMs = 15000;
+constexpr qint64 RetryAfterMs = qint64(7) * 24 * 3600 * 1000; // look again for games that had nothing
+
+// The first sentences of a text, at most about `limit` characters.
+QString shorten(const QString &text, int limit = 260)
+{
+    const QString t = text.simplified();
+    if (t.size() <= limit)
+        return t;
+    int cut = -1;
+    for (int i = 0; i < limit; ++i)
+        if (t.at(i) == QLatin1Char('.') && (i + 1 == t.size() || t.at(i + 1) == QLatin1Char(' ')))
+            cut = i + 1;
+    return cut > 60 ? t.left(cut) : t.left(limit).section(QLatin1Char(' '), 0, -2) + QStringLiteral("…");
+}
+} // namespace
+
+GameInfo::GameInfo(const Config *config, bool demo, QObject *parent)
+    : QObject(parent)
+    , m_config(config)
+    , m_demo(demo)
+{
+    const QVariantMap s = config->scraper();
+    m_enabled = s.value("enable").toBool() && !demo;
+    m_language = s.value("language").toString();
+    if (m_language.isEmpty())
+        m_language = QStringLiteral("en");
+    if (const QString keyFile = s.value("steamGridDbKeyFile").toString(); !keyFile.isEmpty()) {
+        QFile f(keyFile);
+        if (f.open(QIODevice::ReadOnly))
+            m_sgdbKey = f.readAll().trimmed();
+        else
+            qCWarning(lcInfo) << "cannot read" << keyFile;
+    }
+    if (m_enabled)
+        m_net = new QNetworkAccessManager(this);
+}
+
+// ---------------------------------------------------------------- helpers
+
+QString GameInfo::gameId(const QString &file)
+{
+    QFile f(file);
+    if (!f.open(QIODevice::ReadOnly))
+        return {};
+    const QByteArray head = f.read(0x210);
+    qint64 at = 0;
+    if (head.startsWith("WBFS"))
+        at = 0x200;
+    else if (head.startsWith("RVZ\x01") || head.startsWith("WIA\x01"))
+        at = 0x58;
+    const QByteArray id = head.mid(at, 6);
+    static const QRegularExpression valid(QStringLiteral("^[A-Z0-9]{6}$"));
+    const QString s = QString::fromLatin1(id);
+    return valid.match(s).hasMatch() ? s : QString();
+}
+
+QString GameInfo::normalized(const QString &title)
+{
+    QString t = title.toLower();
+    t.remove(QRegularExpression(QStringLiteral("[™®©:'’!.,\\-–—]")));
+    return t.simplified();
+}
+
+QString GameInfo::gameTdbRegion(const QString &id)
+{
+    switch (id.size() >= 4 ? id.at(3).toLatin1() : 0) {
+    case 'E': case 'N': return QStringLiteral("US");
+    case 'J': return QStringLiteral("JA");
+    case 'K': case 'Q': case 'T': return QStringLiteral("KO");
+    case 'D': return QStringLiteral("DE");
+    case 'F': return QStringLiteral("FR");
+    case 'S': return QStringLiteral("ES");
+    case 'I': return QStringLiteral("IT");
+    case 'H': return QStringLiteral("NL");
+    default: return QStringLiteral("EN");
+    }
+}
+
+QString GameInfo::plainText(const QString &html)
+{
+    return QTextDocumentFragment::fromHtml(html).toPlainText().simplified();
+}
+
+QString GameInfo::dir() const
+{
+    return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/info");
+}
+
+QString GameInfo::keyFor(const QString &kind, const QString &title, const QString &file) const
+{
+    const QString base = kind + QLatin1Char(':') + (file.isEmpty() ? normalized(title) : file);
+    return kind + QLatin1Char('-')
+        + QString::fromLatin1(QCryptographicHash::hash(base.toUtf8(), QCryptographicHash::Sha1).toHex().left(16));
+}
+
+// ---------------------------------------------------------------- cache
+
+void GameInfo::load(const QString &key)
+{
+    QFile f(dir() + QLatin1Char('/') + key + QStringLiteral(".json"));
+    if (f.open(QIODevice::ReadOnly))
+        m_entries.insert(key, QJsonDocument::fromJson(f.readAll()).object().toVariantMap());
+}
+
+void GameInfo::store(const QString &key, const QVariantMap &entry)
+{
+    QDir().mkpath(dir());
+    QSaveFile f(dir() + QLatin1Char('/') + key + QStringLiteral(".json"));
+    if (f.open(QIODevice::WriteOnly)) {
+        f.write(QJsonDocument::fromVariant(entry).toJson(QJsonDocument::Compact));
+        f.commit();
+    }
+    m_entries.insert(key, entry);
+    ++m_revision;
+    Q_EMIT changed();
+}
+
+QVariantMap GameInfo::info(const QString &kind, const QString &title, const QString &file)
+{
+    if (m_demo) {
+        static const QHash<QString, QString> demo{
+            {"ember coast", "A lighthouse keeper sails a burning archipelago to relight the coast before the long night."},
+            {"night circuit", "Neon street racing through a city that rebuilds its roads every lap."},
+            {"hollow peaks", "Climb, glide and camp across mountains that remember every path you take."},
+            {"harbor kart", "Four friends, one harbour and twelve tracks between the cranes and the ferries."},
+            {"lantern bowl", "Bowling by lantern light, with lanes that tilt, spin and glow."},
+            {"sky garden", "Tend floating islands and keep the bees, birds and weather in balance."},
+        };
+        return {{"description", demo.value(normalized(title))}, {"hero", QString()}, {"art", QString()}};
+    }
+    if (!m_enabled)
+        return {};
+    const QString key = keyFor(kind, title, file);
+    if (!m_entries.contains(key))
+        load(key);
+    const QVariantMap e = m_entries.value(key);
+    const bool stale = e.isEmpty()
+        || (e.value("description").toString().isEmpty() && e.value("hero").toString().isEmpty()
+            && QDateTime::currentMSecsSinceEpoch() - e.value("checked").toLongLong() > RetryAfterMs);
+    if (stale && !m_pending.contains(key)) {
+        m_pending.insert(key);
+        m_queue.enqueue({key, kind, title, file});
+        QMetaObject::invokeMethod(this, &GameInfo::next, Qt::QueuedConnection);
+    }
+    auto url = [this](const QString &name) {
+        return name.isEmpty() ? QString() : QUrl::fromLocalFile(dir() + QLatin1Char('/') + name).toString();
+    };
+    return {{"description", e.value("description")}, {"hero", url(e.value("hero").toString())},
+            {"art", url(e.value("art").toString())}};
+}
+
+// ---------------------------------------------------------------- lookups
+
+QNetworkReply *GameInfo::get(const QString &url, bool authorized)
+{
+    QNetworkRequest req{QUrl(url)};
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("home-theatre-launcher/" HTL_INFO_VERSION));
+    req.setTransferTimeout(TimeoutMs);
+    if (authorized)
+        req.setRawHeader("Authorization", "Bearer " + m_sgdbKey);
+    return m_net->get(req);
+}
+
+void GameInfo::download(const QString &url, const QString &path, std::function<void(bool)> done)
+{
+    QNetworkReply *r = get(url);
+    connect(r, &QNetworkReply::finished, this, [r, path, done] {
+        r->deleteLater();
+        const QByteArray body = r->readAll();
+        if (r->error() != QNetworkReply::NoError || body.size() < 1024) {
+            done(false);
+            return;
+        }
+        QSaveFile f(path);
+        const bool ok = f.open(QIODevice::WriteOnly) && f.write(body) == body.size() && f.commit();
+        done(ok);
+    });
+}
+
+void GameInfo::next()
+{
+    if (m_busy || m_queue.isEmpty())
+        return;
+    m_busy = true;
+    const Job job = m_queue.dequeue();
+    QDir().mkpath(dir());
+    QVariantMap entry{{"title", job.title}, {"checked", QDateTime::currentMSecsSinceEpoch()}};
+    if (job.kind == QLatin1String("stream")) {
+        steam(job, entry);
+        return;
+    }
+    // Wii: box art from GameTDB by the disc's ID, unless a picture sits next to the game.
+    const QString id = gameId(job.file);
+    entry.insert("gameId", id);
+    bool hasArt = false;
+    const QFileInfo fi(job.file);
+    for (const char *ext : {"jpg", "jpeg", "png", "webp"})
+        hasArt = hasArt || QFileInfo::exists(fi.absolutePath() + QLatin1Char('/') + fi.completeBaseName() + QLatin1Char('.') + QLatin1String(ext));
+    if (id.isEmpty() || hasArt) {
+        wikipedia(job, entry, 0);
+        return;
+    }
+    const QString art = job.key + QStringLiteral("-cover.png");
+    const QStringList regions{gameTdbRegion(id), QStringLiteral("EN"), QStringLiteral("US")};
+    auto tryRegion = std::make_shared<std::function<void(int)>>();
+    *tryRegion = [this, job, entry, id, art, regions, tryRegion](int i) mutable {
+        if (i >= regions.size()) {
+            wikipedia(job, entry, 0);
+            return;
+        }
+        download(QStringLiteral("https://art.gametdb.com/wii/cover/%1/%2.png").arg(regions.at(i), id),
+                 dir() + QLatin1Char('/') + art, [this, job, entry, art, i, tryRegion](bool ok) mutable {
+                     if (ok) {
+                         entry.insert("art", art);
+                         wikipedia(job, entry, 0);
+                     } else {
+                         (*tryRegion)(i + 1);
+                     }
+                 });
+    };
+    (*tryRegion)(0);
+}
+
+void GameInfo::steam(const Job &job, QVariantMap entry)
+{
+    QUrl url(QStringLiteral("https://store.steampowered.com/api/storesearch/"));
+    url.setQuery({{"term", job.title}, {"l", "english"}, {"cc", "US"}});
+    QNetworkReply *r = get(url.toString(QUrl::FullyEncoded));
+    connect(r, &QNetworkReply::finished, this, [this, r, job, entry]() mutable {
+        r->deleteLater();
+        int appId = 0;
+        const QJsonArray items = QJsonDocument::fromJson(r->readAll()).object().value("items").toArray();
+        for (const QJsonValue &v : items)
+            if (normalized(v.toObject().value("name").toString()) == normalized(job.title)) {
+                appId = v.toObject().value("id").toInt();
+                break;
+            }
+        if (appId == 0) {
+            steamGridDb(job, entry); // not a Steam game (or a desktop entry)
+            return;
+        }
+        entry.insert("steamAppId", appId);
+        QNetworkReply *d = get(QStringLiteral("https://store.steampowered.com/api/appdetails?appids=%1&filters=basic&l=english").arg(appId));
+        connect(d, &QNetworkReply::finished, this, [this, d, job, entry, appId]() mutable {
+            d->deleteLater();
+            const QJsonObject data = QJsonDocument::fromJson(d->readAll()).object()
+                                         .value(QString::number(appId)).toObject().value("data").toObject();
+            const QString text = plainText(data.value("short_description").toString());
+            if (!text.isEmpty())
+                entry.insert("description", shorten(text));
+            const QString hero = job.key + QStringLiteral("-hero.jpg");
+            download(QStringLiteral("https://cdn.cloudflare.steamstatic.com/steam/apps/%1/library_hero.jpg").arg(appId),
+                     dir() + QLatin1Char('/') + hero, [this, job, entry, hero](bool ok) mutable {
+                         if (ok) {
+                             entry.insert("hero", hero);
+                             finish(job, entry);
+                         } else {
+                             steamGridDb(job, entry);
+                         }
+                     });
+        });
+    });
+}
+
+void GameInfo::wikipedia(const Job &job, QVariantMap entry, int attempt)
+{
+    const QString title = GameLibrary::titleFor(job.file.isEmpty() ? job.title : QFileInfo(job.file).fileName());
+    const QStringList candidates{title, title + QStringLiteral(" (video game)")};
+    if (attempt >= candidates.size()) {
+        steamGridDb(job, entry);
+        return;
+    }
+    QString page = candidates.at(attempt);
+    page.replace(QLatin1Char(' '), QLatin1Char('_'));
+    QNetworkReply *r = get(QStringLiteral("https://%1.wikipedia.org/api/rest_v1/page/summary/%2")
+                               .arg(m_language, QString::fromLatin1(QUrl::toPercentEncoding(page))));
+    connect(r, &QNetworkReply::finished, this, [this, r, job, entry, attempt]() mutable {
+        r->deleteLater();
+        const QJsonObject o = QJsonDocument::fromJson(r->readAll()).object();
+        const QString extract = o.value("extract").toString();
+        if (o.value("type").toString() == QLatin1String("standard") && extract.contains(QLatin1String("game"))) {
+            entry.insert("description", shorten(extract));
+            steamGridDb(job, entry);
+        } else {
+            wikipedia(job, entry, attempt + 1);
+        }
+    });
+}
+
+void GameInfo::steamGridDb(const Job &job, QVariantMap entry)
+{
+    if (m_sgdbKey.isEmpty() || !entry.value("hero").toString().isEmpty()) {
+        finish(job, entry);
+        return;
+    }
+    const QString title = job.kind == QLatin1String("wii") ? GameLibrary::titleFor(QFileInfo(job.file).fileName()) : job.title;
+    QNetworkReply *r = get(QStringLiteral("https://www.steamgriddb.com/api/v2/search/autocomplete/")
+                               + QString::fromLatin1(QUrl::toPercentEncoding(title)), true);
+    connect(r, &QNetworkReply::finished, this, [this, r, job, entry]() mutable {
+        r->deleteLater();
+        const QJsonArray games = QJsonDocument::fromJson(r->readAll()).object().value("data").toArray();
+        if (games.isEmpty()) {
+            finish(job, entry);
+            return;
+        }
+        const int id = games.first().toObject().value("id").toInt();
+        QNetworkReply *h = get(QStringLiteral("https://www.steamgriddb.com/api/v2/heroes/game/%1?types=static").arg(id), true);
+        connect(h, &QNetworkReply::finished, this, [this, h, job, entry]() mutable {
+            h->deleteLater();
+            const QJsonArray heroes = QJsonDocument::fromJson(h->readAll()).object().value("data").toArray();
+            if (heroes.isEmpty()) {
+                finish(job, entry);
+                return;
+            }
+            const QString url = heroes.first().toObject().value("url").toString();
+            const QString hero = job.key + QStringLiteral("-hero.") + QFileInfo(QUrl(url).path()).suffix();
+            download(url, dir() + QLatin1Char('/') + hero, [this, job, entry, hero](bool ok) mutable {
+                if (ok)
+                    entry.insert("hero", hero);
+                finish(job, entry);
+            });
+        });
+    });
+}
+
+void GameInfo::finish(const Job &job, QVariantMap entry)
+{
+    qCInfo(lcInfo) << job.kind << job.title << "description:" << !entry.value("description").toString().isEmpty()
+                   << "hero:" << entry.value("hero").toString() << "art:" << entry.value("art").toString();
+    m_pending.remove(job.key);
+    store(job.key, entry);
+    m_busy = false;
+    next();
+}
