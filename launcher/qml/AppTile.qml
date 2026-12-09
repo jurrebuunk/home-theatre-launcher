@@ -37,6 +37,8 @@ Item {
             isApp: true
             appPath: root.app.icon
             size: Theme.px(Theme.layout.iconSize)
+            // Wordmark logos fill a wider box than square icons.
+            boxWidth: Math.min(card.width - Theme.px(64), Math.round(size * 1.9))
             tint: root.activeFocus ? Theme.onFocus : root.blocked ? Theme.faint : Theme.accent
         }
     }
