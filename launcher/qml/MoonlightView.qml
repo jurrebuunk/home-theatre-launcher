@@ -217,18 +217,6 @@ FocusScope {
             width: Theme.px(1300)
             spacing: Theme.px(22)
             Label {
-                role: "meta"
-                text: {
-                    const host = (root.cur.name || "").toUpperCase()
-                    switch (root.st) {
-                    case "ok": return "GAME STREAMING · " + host
-                    case "offline": return "GAME STREAMING · " + (root.cur.canWake ? "ASLEEP" : "OFFLINE")
-                    case "waking": return "GAME STREAMING · WAKING"
-                    default: return "GAME STREAMING"
-                    }
-                }
-            }
-            Label {
                 role: "hero"
                 font.pixelSize: Theme.px(root.showGrid ? 112 : 104)
                 width: parent.width

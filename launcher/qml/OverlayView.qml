@@ -9,6 +9,8 @@ FocusScope {
     // main | close | controllers | players | sound | network | bluetooth | stream | host | saves
     property string page: "main"
     property string savesMode: "save"
+    // The tile (or session action) a menu was opened from: focus goes back to it.
+    property string returnTo: ""
     property int runtime: 0      // minutes the app has been running
     readonly property bool stream: !!Life.session.host
     readonly property var app: Cfg.apps.find(a => a.id === Life.appId) || ({})
@@ -17,13 +19,22 @@ FocusScope {
     signal showHostsRequested()
 
     function open(p) {
+        returnTo = ""
         page = p || "main"
         updateRuntime()
         Qt.callLater(focusPage)
     }
     function focusPage() {
-        if (page === "main")
-            (sessionRepeater.itemAt(0) || tiles.itemAt(0)).forceActiveFocus()
+        if (page === "main") {
+            const i = root.quick.findIndex(t => t.key === returnTo)
+            const s = root.sessionActions.findIndex(a => a.key === returnTo)
+            if (i >= 0 && tiles.itemAt(i))
+                tiles.itemAt(i).forceActiveFocus()
+            else if (s >= 0 && sessionRepeater.itemAt(s))
+                sessionRepeater.itemAt(s).forceActiveFocus()
+            else
+                (sessionRepeater.itemAt(0) || tiles.itemAt(0)).forceActiveFocus()
+        }
         else if (page === "close")
             confirmClose.forceActiveFocus()
         else if (subLoader.item) {
@@ -80,7 +91,7 @@ FocusScope {
     function act(key) {
         if (key === "play") Overlay.close()
         else if (key === "disconnect") Life.home()
-        else if (key === "stop") go("close")
+        else if (key === "stop") { returnTo = "stop"; go("close") }
     }
     readonly property var quick: {
         const t = []
@@ -118,6 +129,7 @@ FocusScope {
         return t
     }
     function openTile(key) {
+        returnTo = key
         if (key === "save" || key === "load") {
             savesMode = key
             go("saves")

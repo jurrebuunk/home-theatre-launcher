@@ -151,7 +151,6 @@ in
         id = "android-tv";
         label = "Android TV";
         icon = "builtin:android-tv";
-        backdrop = "builtin:living-room";
         command = window "htl-demo-android" "Android TV (demo)";
         systemUnits = [ "htl-demo-container.service" ];
         ready.window.appId = "htl-demo-android";

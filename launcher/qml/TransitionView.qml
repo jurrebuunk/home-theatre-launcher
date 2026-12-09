@@ -31,10 +31,6 @@ FocusScope {
         width: parent.width - 2 * Theme.safeX
         spacing: Theme.px(26)
         Label {
-            role: "meta"
-            text: (root.app.label || "") + (Life.session.hostName ? " · " + Life.session.hostName : "")
-        }
-        Label {
             role: "hero"
             width: parent.width
             text: Life.appLabel

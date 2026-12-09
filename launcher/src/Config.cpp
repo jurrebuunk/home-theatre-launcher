@@ -83,11 +83,11 @@ void Config::setDefaults()
         {"sheet", QVariantMap{{"width", 960}, {"inset", 32}, {"padding", 44}}},
         {"motion", QVariantMap{{"focus", 180}, {"backdrop", 400}, {"sheet", 240}}},
         // The focused item's picture fills the screen behind home and the libraries.
-        {"backdrop", QVariantMap{{"follow", "focus"}, {"scrim", 0.5}, {"blur", 0}}},
+        {"backdrop", QVariantMap{{"follow", "focus"}, {"scrim", 0.7}, {"blur", 24}}},
         {"scrim", QVariantMap{{"overlay", 0.35}, {"dialog", 0.75}}},
         {"tile", QVariantMap{{"width", 400}, {"height", 225}}},
-        {"iconSize", 96}, {"gap", 40},
-        {"boxArt", QVariantMap{{"width", 200}, {"height", 267}, {"gap", 32}}},
+        {"iconSize", 128}, {"gap", 40},
+        {"boxArt", QVariantMap{{"width", 260}, {"height", 347}, {"gap", 36}}},
         {"glyphStyle", "mono"},
         // Shown when nothing focused has a picture of its own.
         {"background", QVariantMap{{"type", "color"}, {"color", QString()}, {"image", QString()},
@@ -504,7 +504,6 @@ void Config::loadDemoApps()
     b.label = "Android TV";
     b.description = "Apps and streaming services";
     b.icon = "builtin:android-tv";
-    b.backdrop = "builtin:living-room";
     b.command = {"/bin/true"};
     b.systemUnits = {"waydroid-container.service"};
     b.readyAnyWindow = true;

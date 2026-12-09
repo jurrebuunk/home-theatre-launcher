@@ -7,16 +7,17 @@ launch any application you configure; Moonlight, Dolphin and Waydroid are
 ready-made examples.
 
 The look is **Flatwork TV**: the picture is the interface. The focused app's
-or game's artwork fills the screen, its name is big on the picture and A does
-what the button under it says (**Continue** the last game, open the
-**Library**, **Open** an app). Focus lifts and rings; everything else steps
+or game's artwork fills the screen, darkened and softly blurred, its name is
+big on the picture and A does what the pill under it says (open the
+**Library**, or **Open** an app); **Continue** with the last game sits next to
+it, one step up and right. Focus lifts and rings; everything else steps
 back. Pills for actions, rounded cards for content, sheets for menus; one flat
 dim layer, no gradients or glass.
 
 What is in it:
 
-- **Home**: one row of app tiles, the backdrop following focus, and
-  Continue for the last game of a library.
+- **Home**: one row of app tiles, the backdrop following focus; A opens a
+  library, Continue (up, right) resumes its last game.
 - **Game streaming** (Moonlight): the games of your paired PCs as box art,
   Wake-on-LAN, host discovery and pairing; the in-app menu knows it is a
   stream (Disconnect, Stop playing on the host, switch to another game of the
@@ -33,7 +34,7 @@ What is in it:
   clock over a slideshow.
 
 ![Home](docs/screenshots/home.png)
-*Home: the last game's art fills the screen; A continues it.*
+*Home: the last game's art fills the screen; A opens the library, Continue resumes.*
 
 ![In-app menu](docs/screenshots/overlay.png)
 *In-app menu over a stream: session actions and quick settings.*
@@ -191,12 +192,12 @@ Every token of the design is an option under `appearance` (sizes are px at
 | `colors.{bg,sheet,card,raised,line,heading,text,muted,faint,accent,focusRing,warning,danger,scrim}` | Flatwork TV palette | `heading` also fills focused rows and pills |
 | `fonts.ui`, `fonts.mono` | Geist, IBM Plex Mono | `{ family; package; }`; `fonts.sizes.*` per role |
 | `focus.{scale,ring,offset,dimRest}` | 1.08, 4, 6, 0.55 | lift, ring width and gap, opacity of the rest of a row |
-| `backdrop.{follow,scrim,blur}` | `"focus"`, 0.5, 0 | `fixed` always shows `background` |
+| `backdrop.{follow,scrim,blur}` | `"focus"`, 0.7, 24 | `fixed` always shows `background` |
 | `scrim.{overlay,dialog}` | 0.35, 0.75 | dim behind sheets and dialogs |
 | `radius.{card,sheet,key}` | 20, 28, 18 | |
 | `sheet.{width,inset,padding}` | 960, 32, 44 | |
 | `motion.{focus,backdrop,sheet}` | 180, 400, 240 ms | |
-| `tile`, `iconSize`, `gap`, `boxArt` | 400×225, 96, 40, 200×267 | home tiles and library cards |
+| `tile`, `iconSize`, `gap`, `boxArt` | 400×225, 128, 40, 260×347 | home tiles and library cards |
 | `glyphStyle` | `"mono"` | button prompts in white, or `"color"` |
 
 `appearance.background` (same options as the idle background: `type`,
@@ -272,8 +273,8 @@ its folders; a game starts as `command library.arguments`, with `{file}`
 replaced by its path. Titles come from the file names without region tags; a
 picture next to a game with the same name (`Mario Kart Wii (Europe).rvz` +
 `Mario Kart Wii (Europe).jpg`) is its box art and fills the screen while the
-game has focus. Home then offers **Continue** for the last game played (and
-**Library**, or Y on the tile).
+game has focus. On home, A opens the library; **Continue** next to the
+Library pill resumes the last game played.
 
 `players` turns the in-app menu's Controllers tile into player slots (lights,
 battery, an empty slot waits for a remote). `saveStates` adds Save state and
@@ -423,7 +424,7 @@ Each entry in `apps` accepts these fields:
 | `type` | `app` (default), `moonlight` (the tile opens the game streaming library) or `library` (a row of game files) |
 | `streamArguments` | Moonlight only: extra `moonlight stream` options |
 | `id`, `label`, `description`, `icon` | identity; `icon` is `material:<name>` (any [Material Symbol](https://fonts.google.com/icons)), `builtin:stream` / `tv` / `android` / `android-tv` / `wii` / `gamepad` / `desktop` / `cast` / `music` / `movie` / `web`, or a path to an SVG/PNG |
-| `backdrop`, `meta` | picture behind home while the tile has focus (path or `builtin:living-room` / `mountains`); small line above the title |
+| `backdrop` | picture behind home while the tile has focus (path or `builtin:living-room` / `mountains`) |
 | `library.*`, `players`, `playersLabel`, `saveStates.*` | game libraries: see [Game libraries](#game-libraries) |
 | `command`, `environment`, `workingDirectory` | argv executed directly (no shell) in a transient unit `htl-app-<id>.service` |
 | `ready.window.appId` / `appIdRegex` / `titleRegex` / `any` | ready when a matching Wayland window is mapped |

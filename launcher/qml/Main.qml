@@ -5,8 +5,10 @@ Window {
     width: 1920
     height: 1080
     visible: false
-    // Transparent while the in-app menu dims a running app behind it.
-    color: overlayMode ? "transparent" : Theme.background
+    // Always transparent: the surface keeps its alpha (switching an opaque
+    // Wayland surface to transparent later leaves it opaque on labwc), and
+    // the background below is drawn by an item instead.
+    color: "transparent"
     title: "Home Theatre"
 
     // "" (home), "bluetooth", "network", "sound", "moonlight" or "library"
@@ -89,6 +91,12 @@ Window {
         id: rootScope
         anchors.fill: parent
         focus: true
+
+        Rectangle {
+            anchors.fill: parent
+            color: Theme.bg
+            visible: !window.overlayMode
+        }
 
         // The picture behind home, its menus and the libraries (never over a
         // running app): the focused item's artwork, or the configured background.

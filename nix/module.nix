@@ -119,7 +119,6 @@ let
         (a path, or `builtin:living-room` / `builtin:mountains`). Libraries
         show the last played game's art instead.
       '';
-      meta = opt (types.nullOr types.str) null "Small line above the title on home (default: the label in capitals).";
       players = opt nonneg 0 ''
         Local multiplayer console (e.g. 4 for the Wii): the in-app menu shows
         the player slots with lights and battery instead of the controller list.
@@ -196,7 +195,7 @@ let
   appJson = app: dropNulls {
     library = if app.type == "library" then app.library else null;
     inherit (app) id label type streamArguments description command environment workingDirectory systemUnits
-      stopCommand ready exitWhen timeouts hooks meta players playersLabel saveStates;
+      stopCommand ready exitWhen timeouts hooks players playersLabel saveStates;
     backdrop = if app.backdrop == null then null else if builtins.isPath app.backdrop then "${app.backdrop}" else app.backdrop;
     icon = if app.icon == null then null
            else if builtins.isPath app.icon then "${app.icon}"
@@ -418,8 +417,8 @@ in
           `focus`: the focused app's or game's picture fills the screen behind home
           and the libraries. `fixed`: always `appearance.background`.
         '';
-        scrim = opt fraction 0.5 "Dim layer over the backdrop picture.";
-        blur = opt blurPx 0 "Blur of the backdrop picture (0–64; box art is small, a little blur hides that).";
+        scrim = opt fraction 0.7 "Dim layer over the backdrop picture.";
+        blur = opt blurPx 24 "Blur of the backdrop picture (0–64; box art is small, blur hides that).";
       };
       scrim = {
         overlay = opt fraction 0.35 "Dim layer behind menu sheets.";
@@ -451,12 +450,12 @@ in
         width = opt pos 400 "Home tile width.";
         height = opt pos 225 "Home tile height.";
       };
-      iconSize = opt pos 96 "Icon size on home tiles.";
+      iconSize = opt pos 128 "Icon size on home tiles.";
       gap = opt nonneg 40 "Gap between home tiles.";
       boxArt = {
-        width = opt pos 200 "Box art card width in the libraries.";
-        height = opt pos 267 "Box art card height.";
-        gap = opt nonneg 32 "Gap between box art cards.";
+        width = opt pos 260 "Box art card width in the libraries.";
+        height = opt pos 347 "Box art card height.";
+        gap = opt nonneg 36 "Gap between box art cards.";
       };
       glyphStyle = opt (types.enum [ "color" "mono" ]) "mono" "Controller button prompts in colour or white.";
       background = backgroundOptions { what = "Picture behind home and the menus when the focused item has none"; dim = 0.0; };

@@ -25,7 +25,6 @@
     inherit id label;
     description = "Apps and streaming services";
     icon = "builtin:android-tv";
-    backdrop = "builtin:living-room";
     command = [ "${package}/bin/waydroid" "show-full-ui" ];
     systemUnits = [ "waydroid-container.service" ];
     stopCommand = [ "${package}/bin/waydroid" "session" "stop" ];

@@ -82,10 +82,6 @@ FocusScope {
         width: Theme.px(1300)
         spacing: Theme.px(22)
         Label {
-            role: "meta"
-            text: root.app ? root.app.label + (root.showGrid ? "" : "") : ""
-        }
-        Label {
             role: "hero"
             width: parent.width
             wrapMode: Text.WordWrap

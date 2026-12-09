@@ -1,8 +1,8 @@
 import QtQuick
 
 // Home: the focused app's picture fills the screen (Main draws it from
-// `backdrop`), a big title says what A does — Continue the last game, open
-// the library or the app — and one row of tiles sits at the bottom.
+// `backdrop`), its name big on it, the pill for what A does (Library or
+// Open) and, for a library, Continue with the last game; one row of tiles.
 FocusScope {
     id: root
     signal openBluetooth()
@@ -17,45 +17,39 @@ FocusScope {
     readonly property var hero: heroFor(app, Prefs.recent)
     readonly property string backdrop: hero ? hero.art : ""
 
+    // A on a tile opens the library (or the app); Continue for the last game
+    // is the second pill above, reached by moving up.
     function heroFor(a, recent) {
         if (!a)
             return null
         const r = recent[a.id]
         const lib = a.type === "moonlight" || a.type === "library"
-        const label = a.label.toUpperCase()
-        if (lib && r && r.title)
-            return {
-                meta: a.type === "moonlight" ? label + (r.hostName ? " · " + r.hostName.toUpperCase() : "")
-                                             : label + " · LAST PLAYED",
-                title: r.title, action: "Continue", icon: "play", art: r.art || Theme.picture(a.backdrop),
-                hasLibrary: true
-            }
         return {
-            meta: a.meta || label,
             title: a.label,
             action: lib ? "Library" : "Open",
             icon: lib ? "" : "play",
-            art: Theme.picture(a.backdrop),
-            hasLibrary: false
+            continueText: lib && r && r.title ? "Continue " + r.title : "",
+            art: (lib && r && r.art) || Theme.picture(a.backdrop)
         }
     }
 
-    // A on a tile: what the hero says.
     function primary(i) {
         const a = Cfg.apps[i]
-        const h = heroFor(a, Prefs.recent)
-        if (a.type === "moonlight") {
-            if (h.action === "Continue" && Moonlight.continueRecent() === "")
-                return
+        if (a.type === "moonlight")
             root.openMoonlight(i)
-        } else if (a.type === "library") {
-            const r = Prefs.recent[a.id]
-            if (h.action === "Continue" && r && r.file)
-                Games.play(a.id, r.file)
-            else
-                root.openLibrary(i)
-        } else {
+        else if (a.type === "library")
+            root.openLibrary(i)
+        else
             Life.launch(a.id)
+    }
+    function resume(i) {
+        const a = Cfg.apps[i]
+        const r = Prefs.recent[a.id]
+        if (a.type === "moonlight") {
+            if (Moonlight.continueRecent() !== "")
+                root.openMoonlight(i)
+        } else if (a.type === "library" && r && r.file) {
+            Games.play(a.id, r.file)
         }
     }
     function library(i) {
@@ -96,11 +90,6 @@ FocusScope {
         spacing: Theme.px(24)
         visible: root.hero !== null
         Label {
-            role: "meta"
-            width: parent.width
-            text: root.hero ? root.hero.meta : ""
-        }
-        Label {
             role: "hero"
             font.pixelSize: Theme.px(120)
             width: parent.width
@@ -116,20 +105,21 @@ FocusScope {
                 primary: true
                 text: root.hero ? root.hero.action : ""
                 iconName: root.hero ? root.hero.icon : ""
-                KeyNavigation.right: heroLibrary.visible ? heroLibrary : null
+                KeyNavigation.right: heroContinue.visible ? heroContinue : null
                 Keys.onUpPressed: status.bluetoothItem.forceActiveFocus()
                 Keys.onDownPressed: root.focusTile(root.current)
                 onActivated: root.primary(root.current)
             }
             FlatButton {
-                id: heroLibrary
-                visible: root.hero && root.hero.hasLibrary
+                id: heroContinue
+                visible: root.hero && root.hero.continueText !== ""
                 onPicture: true
-                text: "Library"
+                text: root.hero ? root.hero.continueText : ""
+                iconName: "play"
                 KeyNavigation.left: heroPrimary
                 Keys.onUpPressed: status.bluetoothItem.forceActiveFocus()
                 Keys.onDownPressed: root.focusTile(root.current)
-                onActivated: root.library(root.current)
+                onActivated: root.resume(root.current)
             }
         }
     }

@@ -27,7 +27,7 @@ private Q_SLOTS:
         QVERIFY(c.backKeys().contains(Qt::Key_Escape));
         const QVariantMap bg = c.layout().value("background").toMap();
         QCOMPARE(bg.value("type").toString(), QStringLiteral("color"));
-        QCOMPARE(c.layout().value("boxArt").toMap().value("height").toInt(), 267);
+        QCOMPARE(c.layout().value("boxArt").toMap().value("height").toInt(), 347);
     }
 
     void customDevice()
@@ -63,7 +63,7 @@ private Q_SLOTS:
         Config c;
         QVERIFY2(c.loadJson(wrap(R"({"id":"wii","label":"Nintendo Wii","command":["/bin/dolphin"],
             "type":"library","library":{"directories":["/g"],"extensions":["rvz"],"arguments":["{file}"]},
-            "backdrop":"/srv/wii.jpg","meta":"WII","players":4,"playersLabel":"Wii Remotes",
+            "backdrop":"/srv/wii.jpg","players":4,"playersLabel":"Wii Remotes",
             "saveStates":{"slots":6,"save":["/bin/wtype","{slot}"],"load":["/bin/wtype","{slot}"]}})")),
                  qPrintable(c.errors().join('\n')));
         const AppSpec &a = c.apps().first();
