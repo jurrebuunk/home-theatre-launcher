@@ -552,7 +552,7 @@ in
           game metadata lookups (sends game titles and Wii disc IDs to third-party services)
         '';
         language = opt (types.strMatching "^[a-z][a-z0-9]*(-[a-z0-9]+)*$") "en" ''
-          Wikipedia language code for Wii descriptions, e.g. `"en"` or `"nl"`.
+          Wikipedia language code for game descriptions, e.g. `"en"` or `"nl"`.
           Steam descriptions use English regardless of this setting.
         '';
         steamGridDbKeyFile = opt (types.nullOr (types.strMatching "^/.+")) null ''

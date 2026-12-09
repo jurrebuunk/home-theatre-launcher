@@ -17,7 +17,7 @@ class QNetworkReply;
 // cached in ~/.cache/home-theatre-launcher/info/.
 //
 //   PC games (game streaming): Steam store search → short description and
-//     the game's library hero (3840×1240). Nothing for non-Steam names.
+//     the game's library hero (3840×1240); Wikipedia for missing descriptions.
 //   Wii games (library files): the disc's game ID (from the ISO, WBFS, RVZ or
 //     WIA header) → box art from GameTDB when the game has none; the
 //     description from the Wikipedia article.

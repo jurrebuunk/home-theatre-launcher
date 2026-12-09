@@ -46,6 +46,15 @@ private Q_SLOTS:
         QCOMPARE(GameInfo::gameId(disc.fileName()), expected);
     }
 
+    void moonlightShortcuts()
+    {
+        Config config;
+        QVERIFY(config.loadJson(R"({"version":1,"apps":[],"behavior":{"scraper":{"enable":true}}})"));
+        GameInfo info(&config, false);
+        QVERIFY(info.info("stream", "Desktop").value("description").toString().contains("desktop"));
+        QVERIFY(info.info("stream", "Steam Big Picture").value("description").toString().contains("Steam"));
+    }
+
     void liveProviders()
     {
         if (!qEnvironmentVariableIsSet("HTL_TEST_LIVE_SCRAPER"))
@@ -64,14 +73,16 @@ private Q_SLOTS:
         GameInfo info(&config, false);
         QVERIFY(info.enabled());
         QVERIFY(info.info("stream", "Portal 2").value("description").toString().isEmpty());
+        QVERIFY(info.info("stream", "Grand Theft Auto VI").value("description").toString().isEmpty());
         QVERIFY(info.info("wii", "Mario Kart Wii", disc.fileName()).value("description").toString().isEmpty());
-        QTRY_COMPARE_WITH_TIMEOUT(info.revision(), 2, 120000);
+        QTRY_COMPARE_WITH_TIMEOUT(info.revision(), 3, 120000);
 
         GameInfo cached(&config, false);
         const QVariantMap stream = cached.info("stream", "Portal 2");
         const QVariantMap wii = cached.info("wii", "Mario Kart Wii", disc.fileName());
         QVERIFY(!stream.value("description").toString().isEmpty());
         QVERIFY(!QImage(QUrl(stream.value("hero").toString()).toLocalFile()).isNull());
+        QVERIFY(!cached.info("stream", "Grand Theft Auto VI").value("description").toString().isEmpty());
         QVERIFY(!wii.value("description").toString().isEmpty());
         QVERIFY(!QImage(QUrl(wii.value("art").toString()).toLocalFile()).isNull());
     }

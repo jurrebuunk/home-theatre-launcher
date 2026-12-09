@@ -365,13 +365,15 @@ Enable them in `services.home-theatre-launcher`:
 ```nix
 behavior.scraper = {
   enable = true;
-  language = "en"; # Wikipedia language for Wii descriptions; Steam uses English
+  language = "en"; # Wikipedia language for game descriptions; Steam uses English
   # steamGridDbKeyFile = "/run/secrets/steamgriddb-api-key";
 };
 ```
 
 - **Moonlight:** matching Steam games get a short description and a wide
-  background from the Steam store. Box art still comes from the streaming PC.
+  background from the Steam store. Wikipedia supplies descriptions for
+  games Steam can't describe. Desktop and Steam Big Picture have built-in
+  descriptions instead. Box art still comes from the streaming PC.
 - **Wii:** Wikipedia supplies descriptions. If no cover image sits next to
   the game, GameTDB supplies box art when the launcher can read the disc ID
   (e.g. from an ISO, RVZ or WBFS file). Local images take precedence.

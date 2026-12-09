@@ -118,9 +118,9 @@ QString GameInfo::dir() const
 QString GameInfo::keyFor(const QString &kind, const QString &title, const QString &file) const
 {
     QString base = kind + QLatin1Char(':') + (file.isEmpty() ? normalized(title) : file);
-    // Results without a key or in another language must not hide new metadata.
-    if (kind == QLatin1String("wii"))
-        base += QLatin1Char(':') + m_language;
+    // Include the Wikipedia language. This also invalidates the old
+    // Steam-only stream cache, where non-Steam games were cached as misses.
+    base += QLatin1Char(':') + m_language;
     if (!m_sgdbKey.isEmpty())
         base += QLatin1String(":sgdb");
     return kind + QLatin1Char('-')
@@ -164,6 +164,13 @@ QVariantMap GameInfo::info(const QString &kind, const QString &title, const QStr
     }
     if (!m_enabled)
         return {};
+    if (kind == QLatin1String("stream")) {
+        const QString name = normalized(title);
+        if (name == QLatin1String("desktop"))
+            return {{"description", tr("Use your streaming PC's desktop from the TV.")}};
+        if (name == QLatin1String("steam big picture"))
+            return {{"description", tr("Browse and launch games in Steam's controller-friendly interface.")}};
+    }
     const QString key = keyFor(kind, title, file);
     if (!m_entries.contains(key))
         load(key);
@@ -275,7 +282,7 @@ void GameInfo::steam(const Job &job, QVariantMap entry)
                 break;
             }
         if (appId == 0) {
-            steamGridDb(job, entry); // not a Steam game (or a desktop entry)
+            wikipedia(job, entry, 0);
             return;
         }
         entry.insert("steamAppId", appId);
@@ -290,12 +297,12 @@ void GameInfo::steam(const Job &job, QVariantMap entry)
             const QString hero = job.key + QStringLiteral("-hero.jpg");
             download(QStringLiteral("https://cdn.cloudflare.steamstatic.com/steam/apps/%1/library_hero.jpg").arg(appId),
                      dir() + QLatin1Char('/') + hero, [this, job, entry, hero](bool ok) mutable {
-                         if (ok) {
+                         if (ok)
                              entry.insert("hero", hero);
-                             finish(job, entry);
-                         } else {
+                         if (entry.value("description").toString().isEmpty())
+                             wikipedia(job, entry, 0);
+                         else
                              steamGridDb(job, entry);
-                         }
                      });
         });
     });
@@ -303,7 +310,7 @@ void GameInfo::steam(const Job &job, QVariantMap entry)
 
 void GameInfo::wikipedia(const Job &job, QVariantMap entry, int attempt)
 {
-    const QString title = GameLibrary::titleFor(job.file.isEmpty() ? job.title : QFileInfo(job.file).fileName());
+    const QString title = job.file.isEmpty() ? job.title : GameLibrary::titleFor(QFileInfo(job.file).fileName());
     QStringList candidates{title};
     if (m_language == QLatin1String("en"))
         candidates.append(title + QStringLiteral(" (video game)"));
@@ -319,8 +326,13 @@ void GameInfo::wikipedia(const Job &job, QVariantMap entry, int attempt)
         r->deleteLater();
         const QJsonObject o = QJsonDocument::fromJson(r->readAll()).object();
         const QString extract = o.value("extract").toString();
+        const QString summary = o.value("description").toString();
+        const bool game = job.kind == QLatin1String("stream")
+            ? summary.contains(QLatin1String("video game"), Qt::CaseInsensitive)
+                || extract.contains(QLatin1String("video game"), Qt::CaseInsensitive)
+            : extract.contains(QLatin1String("game"), Qt::CaseInsensitive);
         if (o.value("type").toString() == QLatin1String("standard") && !extract.isEmpty()
-            && (m_language != QLatin1String("en") || extract.contains(QLatin1String("game"), Qt::CaseInsensitive))) {
+            && (m_language != QLatin1String("en") || game)) {
             entry.insert("description", shorten(extract));
             steamGridDb(job, entry);
         } else {
