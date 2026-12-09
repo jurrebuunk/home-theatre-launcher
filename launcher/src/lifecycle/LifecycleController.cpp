@@ -446,6 +446,10 @@ void LifecycleController::beginClose()
         return;
     const int op = ++m_op;
     m_startTimer.stop();
+    m_stepState.clear();
+    setStep(QString(), QStringLiteral("stopping"));
+    for (const QString &u : m_app.systemUnits)
+        setStep(u, QStringLiteral("running"));
     setState(State::Closing);
     // Budget: stop command + unit stop (systemd escalates to SIGKILL) + grace.
     m_stopTimer.start((m_app.stopTimeout * 2 + 5) * 1000);
@@ -456,6 +460,7 @@ void LifecycleController::beginClose()
                 return;
             if (!ok)
                 qCWarning(lcLife) << "stop job for" << m_app.unitName() << "ended:" << err;
+            setStep(QString(), ok ? QStringLiteral("stopped") : QStringLiteral("stopping"));
             stopSystemUnits(m_app.systemUnits.size() - 1, op);
         });
     };
@@ -480,11 +485,13 @@ void LifecycleController::stopSystemUnits(int index, int op)
         return;
     }
     const QString unit = m_app.systemUnits.at(index);
+    setStep(unit, QStringLiteral("stopping"));
     m_backend->stopUnit(UnitBackend::System, unit, [this, op, index, unit](bool ok, const QString &err) {
         if (!alive(op))
             return;
         if (!ok)
             qCWarning(lcLife) << "stop job for" << unit << "ended:" << err;
+        setStep(unit, ok ? QStringLiteral("stopped") : QStringLiteral("stopping"));
         stopSystemUnits(index - 1, op);
     });
 }
@@ -616,6 +623,40 @@ void LifecycleController::debugShow(const QString &state, const QString &appId, 
     m_state = states.value(state, State::Launcher);
     m_runningSince = m_state == State::Running ? QDateTime::currentMSecsSinceEpoch() - 84 * 60 * 1000 : 0;
     Q_EMIT changed();
+}
+
+void LifecycleController::setStep(const QString &key, const QString &state)
+{
+    if (m_stepState.value(key) == state && m_stepState.contains(key))
+        return;
+    m_stepState.insert(key, state);
+    Q_EMIT stepsChanged();
+}
+
+QVariantList LifecycleController::steps() const
+{
+    // "Session" for the app process itself, then each unit by its name without ".service".
+    QVariantList out;
+    out << QVariantMap{{"label", QStringLiteral("Session")}, {"state", m_stepState.value(QString(), QStringLiteral("running"))}};
+    for (const QString &u : m_app.systemUnits) {
+        QString name = u;
+        if (name.endsWith(QLatin1String(".service")))
+            name.chop(8);
+        out << QVariantMap{{"label", name}, {"state", m_stepState.value(u, QStringLiteral("running"))}};
+    }
+    return out;
+}
+
+void LifecycleController::debugSteps(const QVariantList &units, const QStringList &states)
+{
+    m_app.systemUnits.clear();
+    for (const QVariant &u : units)
+        m_app.systemUnits << u.toString();
+    m_stepState.clear();
+    m_stepState.insert(QString(), states.value(0));
+    for (int i = 0; i < m_app.systemUnits.size(); ++i)
+        m_stepState.insert(m_app.systemUnits.at(i), states.value(i + 1));
+    Q_EMIT stepsChanged();
 }
 
 void LifecycleController::debugSession(const QVariantMap &session)

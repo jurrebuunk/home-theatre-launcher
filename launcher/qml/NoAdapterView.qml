@@ -1,46 +1,61 @@
 import QtQuick
 
+// Bluetooth sheet without an adapter (or without BlueZ).
 FocusScope {
     id: root
     property bool unavailable: false
+    property color backdrop: "transparent" // unused, kept for callers
     signal closeRequested()
 
     function focusDefault() { retry.forceActiveFocus() }
 
-    // Opaque by default; "transparent" over the menu background.
-    property color backdrop: Theme.background
-    Rectangle { anchors.fill: parent; color: root.backdrop }
-
-    Column {
-        anchors.centerIn: parent
-        spacing: Theme.px(44)
-        Icon {
-            anchors.horizontalCenter: parent.horizontalCenter
-            name: "bluetooth-off"
-            size: Theme.px(160)
-            tint: Theme.error
-        }
-        Label {
-            anchors.horizontalCenter: parent.horizontalCenter
-            role: "display"
-            text: root.unavailable ? "Bluetooth service unavailable" : "No Bluetooth adapter"
-        }
-        Row {
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: Theme.px(16)
-            FlatButton {
-                id: retry
-                text: "Retry"
-                iconName: "refresh"
-                KeyNavigation.right: closeButton
-                onActivated: Bt.retry()
+    Sheet {
+        title: "Bluetooth"
+        focus: true
+        onBackRequested: root.closeRequested()
+        Column {
+            anchors.centerIn: parent
+            anchors.verticalCenterOffset: -Theme.px(40)
+            width: parent.width
+            spacing: Theme.px(28)
+            Item {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Theme.px(140)
+                height: width
+                Rectangle { anchors.fill: parent; radius: width / 2; color: Theme.raised }
+                Icon { anchors.centerIn: parent; name: "bluetooth-off"; size: Theme.px(64); tint: Theme.muted }
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    width: Theme.px(44); height: width; radius: width / 2
+                    color: Theme.danger
+                    Icon { anchors.centerIn: parent; name: "x"; size: Theme.px(28); tint: Theme.onFocus }
+                }
+            }
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                font.pixelSize: Theme.px(44)
+                font.weight: Font.DemiBold
+                text: root.unavailable ? "Bluetooth service unavailable" : "No Bluetooth adapter"
+            }
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                role: "body"
+                color: Theme.muted
+                text: "Wired controllers and keyboards still work."
             }
             FlatButton {
-                id: closeButton
-                text: "Close"
-                iconName: "x"
-                KeyNavigation.left: retry
-                onActivated: root.closeRequested()
+                id: retry
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Check again"
+                iconName: "refresh"
+                onActivated: Bt.retry()
+            }
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                role: "value"
+                color: Theme.muted
+                text: root.unavailable ? "org.bluez · not running" : "org.bluez · 0 adapters"
             }
         }
     }

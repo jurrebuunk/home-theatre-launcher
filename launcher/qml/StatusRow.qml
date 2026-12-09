@@ -1,37 +1,43 @@
 import QtQuick
 
-// Quiet status row: Bluetooth (opens the Bluetooth menu), network (opens the
-// Network screen), clock.
-Item {
+// Top-right status: Bluetooth (+ connected count), sound, network — each a
+// round button that opens its menu — and the clock.
+Row {
     id: root
     property alias bluetoothItem: btItem
+    property bool onPicture: true
     signal openBluetooth()
     signal openNetwork()
     signal openSound()
     signal downPressed()
 
-    height: Theme.px(Theme.layout.statusRowHeight)
-    readonly property int iconSize: Theme.px(Theme.layout.statusIconSize)
+    spacing: Theme.px(6)
+    height: Theme.px(56)
 
     component StatusButton: Item {
         id: button
         default property alias content: row.data
+        property string label
         signal activated()
         activeFocusOnTab: true
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-        width: row.implicitWidth + Theme.px(24)
-        height: root.iconSize + Theme.px(24)
+        width: Math.max(height, row.implicitWidth + Theme.px(32))
+        height: Theme.px(56)
         readonly property bool focused: activeFocus
+        readonly property color fg: activeFocus ? Theme.onFocus : Theme.heading
+        Accessible.name: label
+        Accessible.role: Accessible.Button
 
         Rectangle {
             anchors.fill: parent
-            color: button.activeFocus ? Theme.accent : "transparent"
+            radius: height / 2
+            color: button.activeFocus ? Theme.focusFill : "transparent"
         }
-        FocusFrame {}
+        FocusFrame { cornerRadius: button.height / 2 }
         Row {
             id: row
             anchors.centerIn: parent
-            spacing: Theme.px(12)
+            spacing: Theme.px(10)
         }
         Keys.onDownPressed: root.downPressed()
         Keys.onPressed: (event) => {
@@ -48,84 +54,67 @@ Item {
 
     StatusButton {
         id: btItem
-        anchors.left: parent.left
+        label: "Bluetooth"
         KeyNavigation.right: soundItem.visible ? soundItem : netItem
         onActivated: root.openBluetooth()
         Icon {
             name: Bt.hasAdapter ? "bluetooth" : "bluetooth-off"
-            size: root.iconSize
-            tint: btItem.focused ? Theme.background : (Bt.powered ? Theme.muted : Theme.faint)
+            size: Theme.px(30)
+            tint: btItem.focused ? Theme.onFocus : (Bt.powered ? Theme.heading : Theme.muted)
             anchors.verticalCenter: parent.verticalCenter
         }
         Label {
             role: "value"
+            font.pixelSize: Theme.px(22)
             visible: Bt.connectedCount > 0
             text: Bt.connectedCount
-            color: btItem.focused ? Theme.background : Theme.muted
+            color: btItem.fg
             anchors.verticalCenter: parent.verticalCenter
         }
     }
-
     StatusButton {
         id: soundItem
+        label: "Sound"
         visible: Cfg.sound.enable
-        anchors.left: btItem.right
-        anchors.leftMargin: Theme.px(64)
         KeyNavigation.left: btItem
         KeyNavigation.right: netItem
         onActivated: root.openSound()
         Icon {
             name: Sound.muted || !Sound.available ? "volume-off" : "volume"
-            size: root.iconSize
-            tint: soundItem.focused ? Theme.background : Theme.muted
+            size: Theme.px(30)
+            tint: soundItem.fg
             anchors.verticalCenter: parent.verticalCenter
         }
     }
-
-    Row {
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: Theme.px(40)
-
-        StatusButton {
-            id: netItem
-            KeyNavigation.left: soundItem.visible ? soundItem : btItem
-            onActivated: root.openNetwork()
-            readonly property color tone: focused ? Theme.background
-                : Net.state === "online" ? Theme.muted
-                : Net.state === "checking" ? Theme.faint
-                : Net.reason === "nolink" ? Theme.error : Theme.warning
-            Icon {
-                anchors.verticalCenter: parent.verticalCenter
-                size: root.iconSize
-                name: Theme.networkIcon()
-                tint: netItem.tone
-            }
-            Label {
-                anchors.verticalCenter: parent.verticalCenter
-                role: "value"
-                visible: Net.state !== "online"
-                color: netItem.tone
-                text: Net.state === "checking" ? "checking"
-                    : Net.reason === "nolink" ? "no cable" : "offline"
-            }
-        }
-        Separator {
-            vertical: true
-            height: Theme.px(40)
+    StatusButton {
+        id: netItem
+        label: "Network"
+        KeyNavigation.left: soundItem.visible ? soundItem : btItem
+        onActivated: root.openNetwork()
+        readonly property color tone: focused ? Theme.onFocus
+            : Net.state === "online" ? Theme.heading
+            : Net.state === "checking" ? Theme.muted
+            : Net.reason === "nolink" ? Theme.danger : Theme.warning
+        Icon {
             anchors.verticalCenter: parent.verticalCenter
+            size: Theme.px(30)
+            name: Theme.networkIcon()
+            tint: netItem.tone
         }
         Label {
             anchors.verticalCenter: parent.verticalCenter
-            role: "clock"
-            text: Clock.text
-            color: Theme.text
+            role: "value"
+            font.pixelSize: Theme.px(22)
+            visible: Net.state !== "online"
+            color: netItem.tone
+            text: Net.state === "checking" ? "checking"
+                : Net.reason === "nolink" ? "no cable" : "offline"
         }
     }
-
-    Separator {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
+    Label {
+        anchors.verticalCenter: parent.verticalCenter
+        leftPadding: Theme.px(20)
+        role: "clock"
+        text: Clock.text
     }
 }

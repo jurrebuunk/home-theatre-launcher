@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(home-theatre-launcher VERSION 0.1.0 LANGUAGES C CXX)
+project(home-theatre-launcher VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -63,6 +63,8 @@ qt_add_library(htl_core STATIC
     src/moonlight/MoonlightProtocol.cpp src/moonlight/MoonlightProtocol.h
     src/moonlight/MoonlightLibrary.cpp src/moonlight/MoonlightLibrary.h
     src/library/GameLibrary.cpp src/library/GameLibrary.h
+    src/library/SaveStates.cpp src/library/SaveStates.h
+    src/state/Prefs.cpp src/state/Prefs.h
     "${PROTO_HEADER}" "${PROTO_CODE}"
 )
 target_include_directories(htl_core PUBLIC src "${PROTO_DIR}")
@@ -101,7 +103,6 @@ qt_add_qml_module(home-theatre-launcher
         qml/ErrorView.qml
         qml/Toggle.qml
         qml/CheckBox.qml
-        qml/PanelItem.qml
         qml/DeviceRow.qml
         qml/BluetoothView.qml
         qml/PairingDialog.qml
@@ -129,6 +130,19 @@ qt_add_qml_module(home-theatre-launcher
         qml/BoxArtTile.qml
         qml/HostRow.qml
         qml/StreamPairing.qml
+        qml/RoundButton.qml
+        qml/Backdrop.qml
+        qml/Sheet.qml
+        qml/QuickTile.qml
+        qml/LibraryHeader.qml
+        qml/GameRow.qml
+        qml/ShaderlessRoundedImage.qml
+        qml/PlayerLeds.qml
+        qml/ControllersView.qml
+        qml/PlayersView.qml
+        qml/StreamView.qml
+        qml/HostView.qml
+        qml/SaveStatesView.qml
 )
 
 # Icons live at :/icons, :/apps, :/backgrounds and :/glyphs.

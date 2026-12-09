@@ -5,6 +5,7 @@
 #include "UnitBackend.h"
 
 #include <QObject>
+#include <QHash>
 #include <QSet>
 #include <QTimer>
 
@@ -29,6 +30,9 @@ class LifecycleController : public QObject
     Q_PROPERTY(qint64 runningSince READ runningSince NOTIFY changed)
     // Moonlight stream being played (host, hostName, appId, appName); empty for plain apps.
     Q_PROPERTY(QVariantMap session READ session NOTIFY changed)
+    // Closing: [{label, state}] for the app and each of its system units;
+    // state is "running", "stopping" or "stopped".
+    Q_PROPERTY(QVariantList steps READ steps NOTIFY stepsChanged)
 
 public:
     enum class State { Launcher, Launching, Running, Closing, Error };
@@ -51,6 +55,7 @@ public:
     bool cleanupIncomplete() const { return m_cleanupIncomplete; }
     qint64 runningSince() const { return m_runningSince; }
     QVariantMap session() const { return m_session; }
+    QVariantList steps() const;
 
     // Adopt a still-running app after a launcher restart, stop strays.
     void startup();
@@ -67,10 +72,12 @@ public:
     // Demo/screenshot support: show a state without touching any process.
     void debugShow(const QString &state, const QString &appId, const QString &errorKind);
     void debugSession(const QVariantMap &session);
+    void debugSteps(const QVariantList &units, const QStringList &states);
 
 Q_SIGNALS:
     void changed();
     void homeAtLauncher();
+    void stepsChanged();
 
 private:
     void setState(State s);
@@ -104,6 +111,8 @@ private:
     int m_op = 0;
     qint64 m_runningSince = 0;
     QVariantMap m_session;
+    QHash<QString, QString> m_stepState; // "" (app) or unit name → state
+    void setStep(const QString &key, const QString &state);
     QStringList m_sessionArguments;
 
     UnitBackend::UnitState m_unit;

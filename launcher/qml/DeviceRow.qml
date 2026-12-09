@@ -1,6 +1,6 @@
 import QtQuick
 
-// One device. Focusing the row expands it into its action buttons:
+// One Bluetooth device as a rounded card. Focusing it opens its actions:
 // paired → Connect/Disconnect, Trust/Untrust, Forget; nearby → Pair.
 FocusScope {
     id: root
@@ -20,75 +20,68 @@ FocusScope {
     readonly property bool hasError: Bt.errorPath === path && Bt.lastError !== ""
 
     width: parent ? parent.width : 0
-    height: Theme.px(Theme.layout.rowHeight) + (expanded ? actions.height + Theme.px(24) : 0)
-            + (hasError ? errorText.height + Theme.px(8) : 0)
+    height: Theme.px(96) + (expanded ? actions.height + Theme.px(24) : 0)
+            + (hasError ? errorText.height + Theme.px(12) : 0)
+    Behavior on height { NumberAnimation { duration: Theme.focusMs; easing.type: Easing.OutCubic } }
 
     function focusFirst() { first.forceActiveFocus() }
 
     Rectangle {
         anchors.fill: parent
-        color: root.expanded ? Theme.surfaceAlt : "transparent"
-    }
-    Separator {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        visible: !root.expanded
+        radius: Theme.radiusCard
+        color: Theme.raised
+        border.color: root.expanded ? Theme.muted : "transparent"
+        border.width: root.expanded ? Theme.line(2) : 0
     }
 
     Item {
         id: header
         width: parent.width
-        height: Theme.px(Theme.layout.rowHeight)
+        height: Theme.px(96)
+        clip: true
 
         Icon {
             id: kindIcon
             anchors.left: parent.left
-            anchors.leftMargin: Theme.px(24)
+            anchors.leftMargin: Theme.px(26)
             anchors.verticalCenter: parent.verticalCenter
             name: Theme.deviceIcon(root.kind)
-            size: Theme.px(40)
-            tint: Theme.muted
+            size: Theme.px(36)
+            tint: root.paired ? Theme.accent : Theme.muted
         }
-        Label {
+        Column {
             anchors.left: kindIcon.right
-            anchors.leftMargin: Theme.px(28)
+            anchors.leftMargin: Theme.px(22)
             anchors.right: status.left
-            anchors.rightMargin: Theme.px(24)
+            anchors.rightMargin: Theme.px(20)
             anchors.verticalCenter: parent.verticalCenter
-            text: root.name
+            spacing: Theme.px(6)
+            Label {
+                width: parent.width
+                text: root.name
+                color: root.paired ? Theme.heading : Theme.muted
+            }
+            Label {
+                visible: text !== ""
+                width: parent.width
+                role: "value"
+                font.pixelSize: Theme.px(19)
+                font.letterSpacing: Theme.px(19) * 0.06
+                text: root.busy ? "WORKING…"
+                    : !root.paired ? ""
+                    : (root.connected ? "CONNECTED" : "NOT CONNECTED") + (root.trusted ? " · TRUSTED" : "")
+                color: root.connected ? Theme.accent : Theme.muted
+            }
         }
         Row {
             id: status
             anchors.right: parent.right
-            anchors.rightMargin: Theme.px(40)
+            anchors.rightMargin: Theme.px(26)
             anchors.verticalCenter: parent.verticalCenter
-            spacing: Theme.px(32)
-            Label {
-                visible: root.busy
-                role: "supporting"
-                color: Theme.muted
-                text: "Working…"
-                anchors.verticalCenter: parent.verticalCenter
-            }
+            spacing: Theme.px(24)
             BatteryValue {
                 anchors.verticalCenter: parent.verticalCenter
-                percent: root.battery
-                opacity: root.expanded ? 0.4 : 1
-            }
-            Icon {
-                visible: root.paired
-                name: "link"
-                size: Theme.px(32)
-                tint: root.connected ? Theme.accent : Theme.faint
-                opacity: root.expanded ? 0.4 : 1
-            }
-            Icon {
-                visible: root.paired
-                name: "shield-check"
-                size: Theme.px(32)
-                tint: root.trusted ? Theme.accent : Theme.faint
-                opacity: root.expanded ? 0.4 : 1
+                percent: root.connected ? root.battery : -1
             }
         }
     }
@@ -98,12 +91,13 @@ FocusScope {
         visible: root.expanded
         anchors.top: header.bottom
         anchors.left: parent.left
-        anchors.leftMargin: Theme.px(92)
-        spacing: Theme.px(16)
+        anchors.leftMargin: Theme.px(84)
+        spacing: Theme.px(12)
 
         FlatButton {
             id: first
             compact: true
+            rest: Theme.lineColor
             focus: true
             text: !root.paired ? "Pair" : root.connected ? "Disconnect" : "Connect"
             iconName: !root.paired ? "bluetooth" : "link"
@@ -115,6 +109,7 @@ FocusScope {
             id: trust
             visible: root.paired
             compact: true
+            rest: Theme.lineColor
             text: root.trusted ? "Untrust" : "Trust"
             iconName: "shield-check"
             onActivated: Bt.setTrusted(root.path, !root.trusted)
@@ -125,6 +120,8 @@ FocusScope {
             id: forget
             visible: root.paired
             compact: true
+            rest: Theme.lineColor
+            danger: true
             text: "Forget"
             iconName: "trash"
             onActivated: root.forgetRequested(root.path, root.name)
@@ -136,11 +133,12 @@ FocusScope {
         id: errorText
         visible: root.hasError
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: Theme.px(8)
+        anchors.bottomMargin: Theme.px(14)
         anchors.left: parent.left
-        anchors.leftMargin: Theme.px(92)
-        role: "supporting"
-        color: Theme.error
+        anchors.leftMargin: Theme.px(84)
+        role: "body"
+        font.pixelSize: Theme.px(22)
+        color: Theme.danger
         text: Bt.lastError
     }
 

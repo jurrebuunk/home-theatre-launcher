@@ -22,6 +22,8 @@ Window {
     readonly property bool fakeApp: debugView === "notifications" || debugView === "volume"
                                     || (overlayMode && debugView.startsWith("overlay"))
     property string debugView: ""
+    // "Other hosts" from the in-app menu: the Hosts sheet once back home.
+    property bool pendingHosts: false
     readonly property bool overlayMode: Overlay.open && Life.state === "running"
 
     onHeightChanged: Theme.screenHeight = height
@@ -88,20 +90,20 @@ Window {
         anchors.fill: parent
         focus: true
 
-        // Behind home and the panels (not over a running app).
-        BackgroundView {
-            id: menuBackground
+        // The picture behind home, its menus and the libraries (never over a
+        // running app): the focused item's artwork, or the configured background.
+        Backdrop {
+            id: backdrop
             anchors.fill: parent
             visible: !window.overlayMode && !window.fakeApp
             playing: Life.state === "launcher" && !Idle.idle
-            readonly property var cfg: Theme.layout.background
-            readonly property bool inPanel: window.panel !== ""
-            bg: cfg
-            images: Idle.imagesFor(cfg)
-            dim: inPanel && cfg.panels.dim >= 0 ? cfg.panels.dim : cfg.dim
-            blur: inPanel && cfg.panels.blur >= 0 ? cfg.panels.blur : cfg.blur
-            Behavior on dim { NumberAnimation { duration: Theme.transitionMs * 2 } }
-            Behavior on blur { NumberAnimation { duration: Theme.transitionMs * 2 } }
+            readonly property bool library: window.panel === "moonlight" || window.panel === "library"
+            readonly property Item view: library && panelLoader.item ? panelLoader.item : null
+            source: Theme.layout.backdrop.follow === "fixed" ? ""
+                  : view ? view.backdrop : home.backdrop
+            scrim: view ? view.scrim
+                 : window.panel !== "" ? Theme.layout.scrim.overlay
+                 : Theme.layout.backdrop.scrim
         }
 
         HomeView {
@@ -109,6 +111,7 @@ Window {
             anchors.fill: parent
             focus: true
             visible: window.panel === "" && !window.overlayMode
+            opacity: visible ? 1 : 0
             onOpenBluetooth: window.openBluetooth()
             onOpenNetwork: window.openNetwork()
             onOpenSound: window.openSound()
@@ -193,7 +196,9 @@ Window {
             sourceComponent: OverlayView {}
             onLoaded: {
                 item.forceActiveFocus()
-                const sub = window.debugView.replace(/^overlay-?/, "").replace(/^stream-?/, "").replace(/^stop$/, "close")
+                item.showHostsRequested.connect(() => { window.pendingHosts = true; Life.home() })
+                const sub = window.debugView.replace(/^overlay-?/, "").replace(/^(stream|wii)-?/, "")
+                                            .replace(/^stop$/, "close").replace(/^settings$/, "stream")
                 item.open(sub === "" ? "main" : sub)
             }
         }
@@ -212,8 +217,15 @@ Window {
     Connections {
         target: Life
         function onChanged() {
-            if (Life.state === "launcher")
-                Qt.callLater(window.restoreFocus)
+            if (Life.state !== "launcher")
+                return
+            if (window.pendingHosts) {
+                window.pendingHosts = false
+                window.openMoonlight(-1)
+                Qt.callLater(() => { if (panelLoader.item && panelLoader.item.go) panelLoader.item.go("hosts") })
+                return
+            }
+            Qt.callLater(window.restoreFocus)
         }
         function onHomeAtLauncher() {
             if (window.panel !== "") {

@@ -10,18 +10,18 @@ Rectangle {
     property bool primary: false
     signal clicked()
 
-    readonly property color fg: highlighted ? Theme.background : primary ? Theme.accent : Theme.text
+    readonly property color fg: highlighted || primary ? Theme.onFocus : Theme.heading
 
-    color: highlighted ? Theme.accent : Theme.surface
-    border.color: primary && !highlighted ? Theme.accent : Theme.border
-    border.width: highlighted ? 0 : Theme.borderWidth
+    radius: primary ? height / 2 : Theme.radiusKey
+    color: highlighted ? Theme.focusFill : primary ? Theme.accent : Theme.raised
 
-    FocusFrame { shown: root.highlighted }
+    FocusFrame { shown: root.highlighted; cornerRadius: root.radius }
     Label {
         anchors.centerIn: parent
         visible: root.iconName === ""
-        role: root.primary ? "body" : "value"
-        font.pixelSize: root.primary ? Theme.font("body") : Theme.px(32)
+        role: root.primary ? "item" : "value"
+        font.pixelSize: root.primary ? Theme.px(26) : Theme.px(30)
+        font.weight: Font.Medium
         text: root.text
         color: root.fg
     }

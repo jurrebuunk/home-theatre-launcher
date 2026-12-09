@@ -17,6 +17,11 @@ name, uuid, http_port = sys.argv[1], sys.argv[2], int(sys.argv[3])
 https_port = int(sys.argv[4]) if len(sys.argv) > 4 else 0
 STATE = {"current": 0, "cancels": 0, "assets": 0}
 APPS = [(101, "Desktop"), (102, "Steam Big Picture"), (103, "Ember Coast")]
+# Demo VM: FAKE_APPS="1:Desktop,2:Ember Coast" and FAKE_ART=<dir with <id>.png>.
+import os
+if os.environ.get("FAKE_APPS"):
+    APPS = [(int(i), n) for i, n in (a.split(":", 1) for a in os.environ["FAKE_APPS"].split(","))]
+ART = os.environ.get("FAKE_ART", "")
 
 
 def png():
@@ -59,7 +64,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send(f'<root status_code="200">{apps}</root>'.encode())
         elif secure and path == "/appasset":
             STATE["assets"] += 1
-            self.send(png(), "image/png")
+            app = self.path.split("appid=")[-1].split("&")[0] if "appid=" in self.path else ""
+            art = os.path.join(ART, app + ".png") if ART and app else ""
+            self.send(open(art, "rb").read() if art and os.path.exists(art) else png(), "image/png")
         elif secure and path == "/cancel":
             STATE["current"] = 0
             STATE["cancels"] += 1

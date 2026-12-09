@@ -10,6 +10,8 @@
 #include "lifecycle/LifecycleController.h"
 #include "lifecycle/SystemdBackend.h"
 #include "library/GameLibrary.h"
+#include "library/SaveStates.h"
+#include "state/Prefs.h"
 #include "moonlight/MoonlightLibrary.h"
 #include "network/NetworkSettings.h"
 #include "status/Clock.h"
@@ -70,8 +72,10 @@ int main(int argc, char *argv[])
                                               "pairing, bt-no-adapter, network-wifi, network-password, "
                                               "network-ethernet, idle, idle-image, overlay, overlay-bluetooth, "
                                               "overlay-network, overlay-sound, overlay-close, sound, notifications, "
-                                              "volume, moonlight, moonlight-hosts, moonlight-pair, library, "
-                                              "overlay-stream, overlay-stream-stop) to <file> and exit. "
+                                              "volume, moonlight, moonlight-hosts, moonlight-pair, moonlight-asleep, library, "
+                                              "overlay-stream, overlay-stream-stop, overlay-stream-settings, "
+                                              "overlay-stream-host, overlay-controllers, overlay-wii, overlay-players, "
+                                              "overlay-saves) to <file> and exit. "
                                               "Implies --demo."),
                                QStringLiteral("view:file"));
     QCommandLineOption glyphsOpt(QStringLiteral("glyphs"),
@@ -128,8 +132,23 @@ int main(int argc, char *argv[])
     SoundManager sound(&config, demo);
     Notifier notifier(&config);
     control.setSound(&sound, &notifier);
+    Prefs prefs(demo ? QString() : Prefs::defaultFile());
+    if (demo)
+        prefs.seedDemo();
     MoonlightLibrary moonlight(&config, &life, demo);
-    GameLibrary games(&config, &life);
+    moonlight.setPrefs(&prefs);
+    GameLibrary games(&config, &life, demo);
+    games.setPrefs(&prefs);
+    SaveStates saves(&config, &life, &overlay, &prefs, demo);
+    input.setSwapButtons(prefs.swapAB());
+    if (demo)
+        input.setDemoControllers({QVariantMap{{"player", 1}, {"name", "Xbox Wireless Controller"}, {"glyphs", "xbox"},
+                                              {"address", "00:11:22:33:44:01"}, {"wiiRemote", false}},
+                                  QVariantMap{{"player", 2}, {"name", "DualSense Wireless Controller"},
+                                              {"glyphs", "playstation"}, {"address", "00:11:22:33:44:02"}, {"wiiRemote", false}},
+                                  QVariantMap{{"player", 3}, {"name", "Nintendo Wii Remote"}, {"glyphs", "wii"},
+                                              {"address", "demo-wii"}, {"wiiRemote", true}}});
+    QObject::connect(&prefs, &Prefs::controllerChanged, &input, [&] { input.setSwapButtons(prefs.swapAB()); });
     control.setMoonlight(&moonlight);
     QObject::connect(&moonlight, &MoonlightLibrary::stopped, &notifier, [&notifier](const QString &app, const QString &host) {
         notifier.notify({{"icon", "stop"}, {"title", host.isEmpty() ? QStringLiteral("Stopped %1").arg(app)
@@ -182,6 +201,8 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("Notes"), &notifier);
     ctx->setContextProperty(QStringLiteral("Moonlight"), &moonlight);
     ctx->setContextProperty(QStringLiteral("Games"), &games);
+    ctx->setContextProperty(QStringLiteral("Prefs"), &prefs);
+    ctx->setContextProperty(QStringLiteral("Saves"), &saves);
     ctx->setContextProperty(QStringLiteral("Clock"), &clock);
     ctx->setContextProperty(QStringLiteral("Input"), &input);
     ctx->setContextProperty(QStringLiteral("Control"), &control);
@@ -197,10 +218,15 @@ int main(int argc, char *argv[])
         const QString file = shot.section(QLatin1Char(':'), 1);
         clock.setFixed(QStringLiteral("20:41"), QStringLiteral("Friday 13 November"));
         network.setDemo(QStringLiteral("online"), QString());
-        if (view == QLatin1String("starting"))
+        if (view == QLatin1String("starting")) {
             life.debugShow(QStringLiteral("launching"), QStringLiteral("moonlight"), {});
-        else if (view == QLatin1String("closing"))
+            life.debugSession({{"host", "demo-gaming"}, {"hostName", "Gaming PC"}, {"appId", 4},
+                               {"appName", "Ember Coast"}, {"art", "image://icon/background/boxart-ember-coast"}});
+        } else if (view == QLatin1String("closing")) {
             life.debugShow(QStringLiteral("closing"), QStringLiteral("android-tv"), {});
+            life.debugSteps({QStringLiteral("waydroid-container.service")},
+                            {QStringLiteral("stopped"), QStringLiteral("stopping")});
+        }
         else if (view == QLatin1String("error-start"))
             life.debugShow(QStringLiteral("error"), QStringLiteral("moonlight"), QStringLiteral("start"));
         else if (view == QLatin1String("error-stop"))
@@ -231,8 +257,13 @@ int main(int argc, char *argv[])
         }
         if (view.startsWith(QLatin1String("overlay"))) {
             window->setProperty("debugView", view);
-            life.debugShow(QStringLiteral("running"), QStringLiteral("moonlight"), {});
-            if (view.startsWith(QLatin1String("overlay-stream")))
+            const bool wii = view.startsWith(QLatin1String("overlay-wii")) || view == QLatin1String("overlay-players")
+                || view == QLatin1String("overlay-saves");
+            life.debugShow(QStringLiteral("running"), wii ? QStringLiteral("wii") : QStringLiteral("moonlight"), {});
+            if (wii)
+                life.debugSession({{"appName", "Harbor Kart"}, {"file", "/demo/Wii/Harbor Kart.rvz"},
+                                   {"art", "image://icon/background/boxart-harbor-kart"}});
+            if (view.startsWith(QLatin1String("overlay-stream")) || view == QLatin1String("overlay"))
                 life.debugSession({{"host", "demo-gaming"}, {"hostName", "Gaming PC"}, {"appId", 4},
                                    {"appName", "Ember Coast"}, {"art", "image://icon/background/boxart-ember-coast"}});
             overlay.show();

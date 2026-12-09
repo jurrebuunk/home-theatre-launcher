@@ -36,15 +36,14 @@ FocusScope {
                 readonly property bool current: root.activeFocus && index === root.cursor
                 width: Theme.px(88)
                 height: Theme.px(120)
-                color: current ? Theme.accent : Theme.surface
-                border.color: Theme.border
-                border.width: current ? 0 : Theme.borderWidth
+                radius: Theme.radiusKey
+                color: current ? Theme.focusFill : Theme.raised
                 Label {
                     anchors.centerIn: parent
                     role: "code"
                     font.pixelSize: Theme.px(64)
                     text: root.digits[index] !== undefined ? root.digits[index] : 0
-                    color: parent.current ? Theme.background : Theme.text
+                    color: parent.current ? Theme.onFocus : Theme.heading
                 }
             }
         }

@@ -1,56 +1,68 @@
 import QtQuick
 
+// Home tile (400×225): rounded card with the app icon, the label below it.
+// Focused: accent fill, lifts (focus.scale, from the bottom-left corner) and
+// rings; the others rest at focus.dimRest opacity.
 Item {
     id: root
     property var app
     property int index
+    property bool rowFocused: true   // some tile of the row has focus
     signal activated()
-
-    width: Theme.px(Theme.layout.tile.width)
-    height: Theme.px(Theme.layout.tile.height)
-    z: activeFocus ? 2 : 0
-    scale: activeFocus ? Theme.layout.tile.focusScale : 1
-    Behavior on scale { NumberAnimation { duration: Theme.transitionMs; easing.type: Easing.OutCubic } }
+    signal library()
 
     readonly property bool blocked: Life.cleanupIncomplete
-    readonly property color fg: activeFocus ? Theme.background : Theme.text
+    width: Theme.px(Theme.layout.tile.width)
+    height: card.height + Theme.px(22) + label.height
+    z: activeFocus ? 2 : 0
+    opacity: activeFocus || !rowFocused ? 1 : Theme.dimRest
+    Behavior on opacity { NumberAnimation { duration: Theme.focusMs } }
 
-    Rectangle {
-        anchors.fill: parent
-        color: root.activeFocus ? Theme.accent : Theme.surface
-        border.color: Theme.border
-        border.width: root.activeFocus ? 0 : Theme.borderWidth
-    }
-    FocusFrame {}
+    Item {
+        id: card
+        width: parent.width
+        height: Theme.px(Theme.layout.tile.height)
+        transformOrigin: Item.BottomLeft
+        scale: root.activeFocus ? Theme.focusScale : 1
+        Behavior on scale { NumberAnimation { duration: Theme.focusMs; easing.type: Easing.OutCubic } }
 
-    Column {
-        anchors.centerIn: parent
-        width: parent.width - 2 * Theme.px(Theme.layout.tile.padding)
-        spacing: Theme.px(40)
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusCard
+            color: root.activeFocus ? Theme.accent : Theme.card
+        }
+        FocusFrame { shown: root.activeFocus }
         Icon {
-            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.centerIn: parent
             isApp: true
             appPath: root.app.icon
             size: Theme.px(Theme.layout.iconSize)
-            tint: root.activeFocus ? Theme.background : (root.blocked ? Theme.faint : Theme.accent)
+            tint: root.activeFocus ? Theme.onFocus : root.blocked ? Theme.faint : Theme.accent
         }
-        Label {
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            role: "title"
-            text: root.app.label
-            color: root.blocked && !root.activeFocus ? Theme.faint : root.fg
-        }
+    }
+    Label {
+        id: label
+        anchors.top: card.bottom
+        anchors.topMargin: Theme.px(22)
+        x: Theme.px(4)
+        width: parent.width - x
+        font.pixelSize: Theme.px(28)
+        font.weight: Font.DemiBold
+        text: root.app.label
+        color: root.blocked ? Theme.muted : Theme.heading
     }
 
     Keys.onPressed: (event) => {
         if (Theme.isSelect(event.key)) {
             event.accepted = true
             root.activated()
+        } else if (Theme.isAlt(event.key) && (root.app.type === "moonlight" || root.app.type === "library")) {
+            event.accepted = true
+            root.library()
         }
     }
     MouseArea {
-        anchors.fill: parent
+        anchors.fill: card
         onClicked: { root.forceActiveFocus(); root.activated() }
     }
 }

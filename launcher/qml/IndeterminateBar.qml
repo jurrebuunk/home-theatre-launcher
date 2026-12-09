@@ -1,24 +1,29 @@
 import QtQuick
 
-// Indeterminate progress: a 1/3-width segment sliding along a flat track.
+// Indeterminate progress: a rounded segment running along a faint track.
 Rectangle {
     id: track
     property bool running: visible
-    implicitWidth: Theme.px(500)
-    implicitHeight: Math.max(2, Theme.px(3))
-    color: Theme.surface
+    property color segmentColor: Theme.heading
+    implicitWidth: Theme.px(480)
+    implicitHeight: Theme.px(6)
+    radius: height / 2
+    color: Qt.rgba(Theme.heading.r, Theme.heading.g, Theme.heading.b, 0.18)
+    clip: true
 
     Rectangle {
         id: segment
-        width: track.width / 3
+        width: Math.max(track.height, track.width / 3)
         height: track.height
-        color: Theme.accent
-        x: 0
-        SequentialAnimation on x {
+        radius: height / 2
+        color: track.segmentColor
+        x: -width
+        NumberAnimation on x {
             running: track.running
             loops: Animation.Infinite
-            NumberAnimation { from: 0; to: track.width - segment.width; duration: 900; easing.type: Easing.InOutQuad }
-            NumberAnimation { from: track.width - segment.width; to: 0; duration: 900; easing.type: Easing.InOutQuad }
+            from: -segment.width
+            to: track.width
+            duration: 1600
         }
     }
 }

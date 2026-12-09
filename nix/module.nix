@@ -15,7 +15,7 @@ let
   fraction = types.addCheck types.number (x: x >= 0 && x <= 1) // { description = "number in [0, 1]"; };
   blurPx = types.addCheck types.number (x: x >= 0 && x <= 64) // { description = "number in [0, 64]"; };
   focusScale = types.addCheck types.number (x: x >= 1 && x <= 1.5) // { description = "number in [1, 1.5]"; };
-  picture = types.either types.path (types.strMatching "^(/.*|builtin:[a-z]+)$");
+  picture = types.either types.path (types.strMatching "^(/.*|builtin:[a-z-]+)$");
 
   # A background: colour, picture, slideshow or video, dimmed and blurred.
   backgroundOptions = { what, dim, video ? true }: {
@@ -101,7 +101,7 @@ let
       };
       description = opt (types.nullOr types.str) null "Supporting text (shown in error details).";
       icon = mkOption {
-        type = types.nullOr (types.either types.path (types.strMatching "^(/.*|builtin:[a-z]+|material:[a-z0-9_]+)$"));
+        type = types.nullOr (types.either types.path (types.strMatching "^(/.*|builtin:[a-z-]+|material:[a-z0-9_]+)$"));
         default = null;
         example = "material:sports_esports";
         description = ''
@@ -113,6 +113,26 @@ let
           - a path to an SVG (drawn in the theme colour) or PNG.
           Null uses a generic icon.
         '';
+      };
+      backdrop = opt (types.nullOr picture) null ''
+        Picture that fills the screen behind home while this tile has focus
+        (a path, or `builtin:living-room` / `builtin:mountains`). Libraries
+        show the last played game's art instead.
+      '';
+      meta = opt (types.nullOr types.str) null "Small line above the title on home (default: the label in capitals).";
+      players = opt nonneg 0 ''
+        Local multiplayer console (e.g. 4 for the Wii): the in-app menu shows
+        the player slots with lights and battery instead of the controller list.
+      '';
+      playersLabel = opt types.str "Players" "Name of the player slots in the in-app menu, e.g. `\"Wii Remotes\"`.";
+      saveStates = {
+        slots = opt (types.ints.between 0 10) 0 "Save state slots in the in-app menu (0 = none).";
+        save = opt argv [ ] ''
+          Command that saves to slot `{slot}` in the running app, e.g. a key press:
+          `[ "''${pkgs.wtype}/bin/wtype" "-M" "shift" "-k" "F{slot}" "-m" "shift" ]`.
+          It runs once the menu has closed and the app has focus again.
+        '';
+        load = opt argv [ ] "Command that loads slot `{slot}`, e.g. `[ \"…/wtype\" \"-k\" \"F{slot}\" ]`.";
       };
       command = mkOption {
         type = types.nonEmptyListOf types.str;
@@ -176,11 +196,12 @@ let
   appJson = app: dropNulls {
     library = if app.type == "library" then app.library else null;
     inherit (app) id label type streamArguments description command environment workingDirectory systemUnits
-      stopCommand ready exitWhen timeouts hooks;
+      stopCommand ready exitWhen timeouts hooks meta players playersLabel saveStates;
+    backdrop = if app.backdrop == null then null else if builtins.isPath app.backdrop then "${app.backdrop}" else app.backdrop;
     icon = if app.icon == null then null
            else if builtins.isPath app.icon then "${app.icon}"
            else if lib.hasPrefix "material:" app.icon
-           then "${materialSymbols}/sharp/${lib.removePrefix "material:" app.icon}.svg"
+           then "${materialSymbols}/rounded/${lib.removePrefix "material:" app.icon}.svg"
            else app.icon;
   };
 
@@ -197,14 +218,12 @@ let
     version = 1;
     apps = map appJson cfg.apps;
     appearance = {
-      inherit (a) colors uiScale safeMargin safeMarginVertical statusRowHeight tile iconSize statusIconSize
-        gap columns alignment borderWidth focusWidth focusOffset buttonHeight rowHeight transitionMs glyphStyle
-        moonlight;
-      background = backgroundJson menuBg // {
-        panels = lib.mapAttrs (_: v: if v == null then -1 else v) menuBg.panels;
-      };
+      inherit (a) colors uiScale safeMargin safeMarginVertical iconSize gap boxArt glyphStyle focus backdrop
+        scrim radius sheet motion;
+      tile = { inherit (a.tile) width height; }; # not the renamed tile.focusScale
+      background = backgroundJson menuBg;
       fonts = {
-        serif = a.fonts.serif.family;
+        ui = a.fonts.ui.family;
         mono = a.fonts.mono.family;
         inherit (a.fonts) sizes;
       };
@@ -282,8 +301,37 @@ let
       </windowRules>
     </labwc_config>
   '';
+  # Options of the square design (before Flatwork TV) that have no meaning
+  # now: still accepted, with a warning, so existing configurations evaluate.
+  ignored = path: { config, ... }: {
+    options.services.home-theatre-launcher.appearance = lib.setAttrByPath path (mkOption {
+      type = types.nullOr types.anything;
+      default = null;
+      visible = false;
+    });
+    config.warnings = lib.optional (lib.getAttrFromPath path config.services.home-theatre-launcher.appearance != null)
+      "services.home-theatre-launcher.appearance.${lib.concatStringsSep "." path} has no effect in the Flatwork TV design; remove it.";
+  };
+  renamed = from: to: lib.mkRenamedOptionModule
+    ([ "services" "home-theatre-launcher" "appearance" ] ++ from)
+    ([ "services" "home-theatre-launcher" "appearance" ] ++ to);
 in
 {
+  imports = [
+    (renamed [ "fonts" "serif" ] [ "fonts" "ui" ])
+    (renamed [ "tile" "focusScale" ] [ "focus" "scale" ])
+    (renamed [ "focusWidth" ] [ "focus" "ring" ])
+    (renamed [ "focusOffset" ] [ "focus" "offset" ])
+    (renamed [ "transitionMs" ] [ "motion" "focus" ])
+    (renamed [ "moonlight" "boxArtBackground" "dim" ] [ "backdrop" "scrim" ])
+    (renamed [ "moonlight" "boxArtBackground" "blur" ] [ "backdrop" "blur" ])
+  ] ++ map ignored [
+    [ "columns" ] [ "alignment" ] [ "statusRowHeight" ] [ "statusIconSize" ] [ "borderWidth" ]
+    [ "buttonHeight" ] [ "rowHeight" ] [ "tile" "padding" ] [ "moonlight" "cardHeight" ] [ "moonlight" "focusScale" ]
+    [ "moonlight" "boxArtBackground" "enable" ] [ "moonlight" "boxArtBackground" "fadeMs" ]
+    [ "background" "panels" ]
+  ];
+
   options.services.home-theatre-launcher = {
     enable = mkEnableOption "the Home Theatre TV launcher";
 
@@ -312,43 +360,85 @@ in
     };
 
     appearance = {
+      theme = opt (types.enum [ "flatwork-tv" ]) "flatwork-tv" ''
+        Look of the launcher. Flatwork TV: the focused item's artwork fills the
+        screen, focus lifts and rings, pills for actions, rounded cards for
+        content, sheets for menus.
+      '';
       colors = {
-        background = opt color "#1b1818" "Page background.";
-        surface = opt color "#252121" "Tiles and panels.";
-        surfaceAlt = opt color "#302b2b" "Expanded rows.";
-        text = opt color "#c4c1c1" "Primary text.";
-        muted = opt color "#918c8c" "Supporting text.";
-        faint = opt color "#777272" "Disabled / inactive.";
-        border = opt color "#666262" "1px structural borders.";
-        borderStrong = opt color "#7b7676" "Stronger borders.";
-        accent = opt color "#8aa1a8" "Primary identity colour (focus fill, icons).";
-        focus = opt color "#a5bbc2" "Focus outline.";
+        bg = opt color "#1b1818" "Page background.";
+        sheet = opt color "#1b1818" "Menu sheets and dialogs.";
+        card = opt color "#221e1e" "Resting tiles and box art without a picture.";
+        raised = opt color "#2a2525" "Rows, buttons and quick settings inside sheets.";
+        line = opt color "#3a3434" "Outlines, tracks and empty slots.";
+        heading = opt color "#ece9e9" "Titles; also the fill of focused rows and pills.";
+        text = opt color "#c4c1c1" "Body text.";
+        muted = opt color "#9a9595" "Supporting text and labels.";
+        faint = opt color "#6e6868" "Disabled / inactive.";
+        accent = opt color "#8aa1a8" "Identity colour: focused tiles, icons, the current choice.";
+        focusRing = opt color "#ece9e9" "Focus ring.";
         success = opt color "#8fae9a" "Success.";
-        warning = opt color "#c2a27d" "Warnings.";
-        error = opt color "#c97070" "Errors.";
+        warning = opt color "#c2a27d" "Warnings (low battery, offline).";
+        danger = opt color "#c97070" "Errors and destructive actions.";
+        scrim = opt color "#1b1818" "Colour of the dim layer over pictures and apps.";
       };
       fonts = {
-        serif = mkOption {
-          type = types.submodule (fontModule "STIX Two Text" pkgs.stix-two);
+        ui = mkOption {
+          type = types.submodule (fontModule "Geist" pkgs.geist-font);
           default = { };
-          description = "Label font (regular + italic).";
+          description = "Interface font (titles, labels, buttons).";
         };
         mono = mkOption {
           type = types.submodule (fontModule "IBM Plex Mono" pkgs.ibm-plex);
           default = { };
-          description = "Clock / value font.";
+          description = "Facts, values and the clock.";
         };
         sizes = {
-          display = opt pos 56 "Transition, error and dialog headings.";
-          title = opt pos 44 "Tile labels.";
-          body = opt pos 28 "Buttons and list rows.";
-          supporting = opt pos 24 "Italic supporting text.";
-          clock = opt pos 40 "Clock.";
+          hero = opt pos 112 "Big titles on the picture.";
+          display = opt pos 64 "Dialog headings.";
+          title = opt pos 44 "Sheet titles.";
+          item = opt pos 28 "Rows and buttons.";
+          body = opt pos 26 "Supporting sentences.";
+          meta = opt pos 22 "Small facts above titles (mono capitals).";
+          clock = opt pos 34 "Clock.";
           value = opt pos 20 "Technical values.";
-          code = opt pos 96 "Pairing passkey.";
-          idleClock = opt pos 288 "Idle screen clock.";
-          idleDate = opt pos 52 "Idle screen date.";
+          code = opt pos 96 "Pairing codes.";
+          idleClock = opt pos 280 "Idle screen clock.";
+          idleDate = opt pos 48 "Idle screen date.";
         };
+      };
+      focus = {
+        scale = opt focusScale 1.08 "How much focused tiles and box art grow (1 = not at all).";
+        ring = opt nonneg 4 "Focus ring width.";
+        offset = opt nonneg 6 "Gap between an element and its focus ring.";
+        dimRest = opt fraction 0.55 "Opacity of the unfocused tiles of a focused row.";
+      };
+      backdrop = {
+        follow = opt (types.enum [ "focus" "fixed" ]) "focus" ''
+          `focus`: the focused app's or game's picture fills the screen behind home
+          and the libraries. `fixed`: always `appearance.background`.
+        '';
+        scrim = opt fraction 0.5 "Dim layer over the backdrop picture.";
+        blur = opt blurPx 0 "Blur of the backdrop picture (0–64; box art is small, a little blur hides that).";
+      };
+      scrim = {
+        overlay = opt fraction 0.35 "Dim layer behind menu sheets.";
+        dialog = opt fraction 0.75 "Dim layer behind dialogs (errors).";
+      };
+      radius = {
+        card = opt nonneg 20 "Corner radius of tiles, rows and cards.";
+        sheet = opt nonneg 28 "Corner radius of sheets and dialogs.";
+        key = opt nonneg 18 "Corner radius of keyboard keys.";
+      };
+      sheet = {
+        width = opt pos 960 "Width of menu sheets.";
+        inset = opt nonneg 32 "Distance of sheets from the screen edges.";
+        padding = opt nonneg 44 "Padding inside sheets.";
+      };
+      motion = {
+        focus = opt nonneg 180 "Focus lift (ms).";
+        backdrop = opt nonneg 400 "Backdrop cross-fade (ms).";
+        sheet = opt nonneg 240 "Sheets (ms).";
       };
       uiScale = mkOption {
         type = types.addCheck types.number (x: x > 0 && x <= 4) // { description = "number in (0, 4]"; };
@@ -356,45 +446,20 @@ in
         description = "Multiplier for every size (sizes are px at 1920×1080).";
       };
       safeMargin = opt nonneg 96 "Horizontal safe margin.";
-      safeMarginVertical = opt nonneg 56 "Vertical safe margin.";
-      statusRowHeight = opt pos 88 "Status row height.";
+      safeMarginVertical = opt nonneg 54 "Vertical safe margin.";
       tile = {
-        width = opt pos 480 "Tile width.";
-        height = opt pos 360 "Tile height.";
-        padding = opt nonneg 40 "Tile padding.";
-        focusScale = opt focusScale 1.0 "How much the selected home tile grows (1 = not at all, 1.1 = 10 % larger).";
+        width = opt pos 400 "Home tile width.";
+        height = opt pos 225 "Home tile height.";
       };
-      iconSize = opt pos 120 "Tile icon size.";
-      statusIconSize = opt pos 32 "Status row icon size.";
-      gap = opt nonneg 48 "Gap between tiles.";
-      columns = opt pos 4 "Tiles per row.";
-      alignment = opt (types.enum [ "left" "center" ]) "center" "Horizontal alignment of the tile grid.";
-      borderWidth = opt nonneg 1 "Structural border width (radius is always 0).";
-      focusWidth = opt nonneg 4 "Focus outline width.";
-      focusOffset = opt nonneg 6 "Gap between element and focus outline.";
-      buttonHeight = opt pos 80 "Button height.";
-      rowHeight = opt pos 80 "Bluetooth list row height.";
-      transitionMs = opt nonneg 150 "Fade duration.";
-      glyphStyle = opt (types.enum [ "color" "mono" ]) "color" "Controller button prompts in colour or white.";
-      background = backgroundOptions { what = "Background of the home screen and its panels"; dim = 0.0; } // {
-        panels = {
-          dim = opt (types.nullOr fraction) null "Dim behind the panels (Bluetooth, Network, Sound, Moonlight); null: as home.";
-          blur = opt (types.nullOr blurPx) null "Blur behind the panels; null: as home.";
-        };
+      iconSize = opt pos 96 "Icon size on home tiles.";
+      gap = opt nonneg 40 "Gap between home tiles.";
+      boxArt = {
+        width = opt pos 200 "Box art card width in the libraries.";
+        height = opt pos 267 "Box art card height.";
+        gap = opt nonneg 32 "Gap between box art cards.";
       };
-      moonlight = {
-        cardHeight = opt (types.ints.between 120 800) 480 ''
-          Height of the box art cards in the Moonlight library (px at 1080p;
-          the width follows the 204:320 card shape). They sit in one row.
-        '';
-        focusScale = opt focusScale 1.08 "How much the selected box art card grows (1 = not at all).";
-        boxArtBackground = {
-          enable = opt types.bool false "Show the focused app's box art behind the Moonlight library.";
-          dim = opt fraction 0.6 "Darkens the box art background.";
-          blur = opt blurPx 40 "Blur strength of the box art background (0–64).";
-          fadeMs = opt nonneg 400 "Cross-fade when the focused app changes.";
-        };
-      };
+      glyphStyle = opt (types.enum [ "color" "mono" ]) "mono" "Controller button prompts in colour or white.";
+      background = backgroundOptions { what = "Picture behind home and the menus when the focused item has none"; dim = 0.0; };
     };
 
     behavior = {
@@ -569,7 +634,7 @@ in
       hashedPassword = mkDefault "!";
     };
 
-    fonts.packages = lib.filter (p: p != null) [ a.fonts.serif.package a.fonts.mono.package ];
+    fonts.packages = lib.filter (p: p != null) [ a.fonts.ui.package a.fonts.mono.package ];
     hardware.graphics.enable = mkDefault true;
     security.polkit.enable = true;
     services.dbus.enable = true;

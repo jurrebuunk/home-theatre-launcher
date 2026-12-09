@@ -20,7 +20,7 @@ IdleMonitor::IdleMonitor(const Config *config, QObject *parent)
     m_enabled = c.value("enable").toBool();
     m_background = c.value("background").toMap();
     if (m_background.value("color").toString().isEmpty())
-        m_background.insert("color", config->colors().value("background"));
+        m_background.insert("color", config->colors().value("bg"));
     m_timer.setSingleShot(true);
     m_timer.setInterval(c.value("timeout").toInt() * 1000);
     connect(&m_timer, &QTimer::timeout, this, &IdleMonitor::enter);

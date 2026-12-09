@@ -11,6 +11,8 @@ struct AppSpec {
     QString label;
     QString description;
     QString icon;                // absolute path or empty
+    QString backdrop;            // picture behind home while the tile is focused (absolute path or empty)
+    QString meta;                // small line above the title on home, e.g. "STREAMING · LIVING ROOM"
     QString type = QStringLiteral("app"); // app | moonlight | library (tile opens a game library)
     QStringList streamArguments; // moonlight: extra `moonlight stream` options
     QStringList libraryDirectories; // library: folders scanned for games
@@ -37,6 +39,14 @@ struct AppSpec {
 
     QStringList preStart;
     QStringList postStop;
+    // Save states from the in-app menu: commands run in the app's session
+    // with "{slot}" replaced (e.g. a key press sent to an emulator).
+    int saveSlots = 0;
+    // Local multiplayer consoles: player slots shown in the in-app menu.
+    int players = 0;
+    QString playersLabel;
+    QStringList saveCommand;
+    QStringList loadCommand;
     int hookTimeout = 15;
 
     bool hasWindowRule() const

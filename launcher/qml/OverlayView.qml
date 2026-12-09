@@ -1,14 +1,20 @@
 import QtQuick
 
-// In-app menu over a running app: the app keeps running (and moving) behind
-// a dim layer; a side panel offers Resume, Bluetooth, Network, Sound and
-// Close app. For a Moonlight stream it is about the game: Stop playing quits
-// it on the host, Disconnect leaves it running there.
+// In-app menu over a running app: the app keeps running behind one dim
+// layer; a sheet on the right shows what is playing, the session actions
+// (Keep playing; for a stream Disconnect or Stop playing on the host,
+// otherwise Close app) and a grid of quick settings that open their menus.
 FocusScope {
     id: root
-    property string page: "main" // main | bluetooth | network | sound | close
+    // main | close | controllers | players | sound | network | bluetooth | stream | host | saves
+    property string page: "main"
+    property string savesMode: "save"
     property int runtime: 0      // minutes the app has been running
     readonly property bool stream: !!Life.session.host
+    readonly property var app: Cfg.apps.find(a => a.id === Life.appId) || ({})
+    readonly property bool hasSaves: (app.saveSlots || 0) > 0
+    readonly property bool hasPlayers: (app.players || 0) > 0
+    signal showHostsRequested()
 
     function open(p) {
         page = p || "main"
@@ -17,7 +23,7 @@ FocusScope {
     }
     function focusPage() {
         if (page === "main")
-            resume.forceActiveFocus()
+            (sessionRepeater.itemAt(0) || tiles.itemAt(0)).forceActiveFocus()
         else if (page === "close")
             confirmClose.forceActiveFocus()
         else if (subLoader.item) {
@@ -33,10 +39,14 @@ FocusScope {
         runtime = Life.runningSince > 0 ? Math.max(0, Math.floor((Date.now() - Life.runningSince) / 60000)) : 0
     }
     readonly property string runtimeText: Math.floor(runtime / 60) + ":" + String(runtime % 60).padStart(2, "0")
-
-    readonly property real mainWidth: Theme.px(680)
-    readonly property real wideWidth: Theme.px(1000)
-    readonly property bool fullWidth: page === "network" && subLoader.item && subLoader.item.entryOpen
+    readonly property string metaText: {
+        const parts = [(app.label || "").toUpperCase()]
+        if (stream && Life.session.hostName)
+            parts.push(Life.session.hostName.toUpperCase())
+        if (Life.runningSince > 0)
+            parts.push(runtimeText)
+        return parts.join(" · ")
+    }
 
     Timer {
         interval: 15000
@@ -45,10 +55,10 @@ FocusScope {
         onTriggered: root.updateRuntime()
     }
 
-    // Dim layer: the app stays visible and keeps running underneath.
+    // One flat dim layer: the app stays visible and keeps running underneath.
     Rectangle {
         anchors.fill: parent
-        color: "#000000"
+        color: Theme.scrim
         opacity: Overlay.dim
     }
     MouseArea {
@@ -56,272 +66,311 @@ FocusScope {
         onClicked: Overlay.close()
     }
 
+    // ---------------------------------------------------------------- main
+    readonly property var sessionActions: {
+        const a = [{ key: "play", label: "Keep playing", icon: "play" }]
+        if (stream) {
+            a.push({ key: "disconnect", label: "Disconnect", icon: "link-off" })
+            a.push({ key: "stop", label: "Stop playing", icon: "power", danger: true })
+        } else {
+            a.push({ key: "stop", label: "Close app", icon: "power", danger: true })
+        }
+        return a
+    }
+    function act(key) {
+        if (key === "play") Overlay.close()
+        else if (key === "disconnect") Life.home()
+        else if (key === "stop") go("close")
+    }
+    readonly property var quick: {
+        const t = []
+        const players = Input.controllers.length
+        if (hasPlayers)
+            t.push({ key: "players", label: app.playersLabel || "Players", icon: "wii-remote",
+                     value: Math.min(players, app.players) + "/" + app.players })
+        else
+            t.push({ key: "controllers", label: "Controllers", icon: "gamepad", value: String(players) })
+        if (hasSaves) {
+            const times = Saves.times
+            let last = 0, lastSlot = 0
+            for (let i = 0; i < times.length; ++i)
+                if (times[i] > last) { last = times[i]; lastSlot = i + 1 }
+            t.push({ key: "save", label: "Save state", icon: "save", value: "slot " + (lastSlot > 0 && lastSlot < Saves.slotCount ? lastSlot + 1 : 1) })
+            t.push({ key: "load", label: "Load state", icon: "history",
+                     value: last > 0 ? Qt.formatTime(new Date(last), "HH:mm") : "—" })
+        }
+        if (Cfg.sound.enable)
+            t.push({ key: "sound", label: "Sound", icon: Sound.muted ? "volume-off" : "volume",
+                     value: !Sound.available ? "" : Sound.muted ? "—" : String(Sound.volume) })
+        t.push({ key: "network", label: "Network", icon: Theme.networkIcon(),
+                 value: Nm.primaryKind === "wifi" ? "Wi-Fi" : Net.state === "online" ? (Net.interfaceName || "") : "offline",
+                 warn: Net.state === "offline" })
+        t.push({ key: "bluetooth", label: "Bluetooth", icon: Bt.hasAdapter ? "bluetooth" : "bluetooth-off",
+                 value: Bt.connectedCount > 0 ? String(Bt.connectedCount) : "" })
+        if (stream) {
+            const s = Prefs.stream
+            t.push({ key: "stream", label: "Stream", icon: "stats",
+                     value: (s.resolution || "auto") + (s.fps ? s.fps : "") })
+            t.push({ key: "host", label: "Host", icon: "monitor", value: "" })
+        }
+        if (hasPlayers && !hasSaves)
+            t.push({ key: "controllers", label: "Controllers", icon: "gamepad", value: String(players) })
+        return t
+    }
+    function openTile(key) {
+        if (key === "save" || key === "load") {
+            savesMode = key
+            go("saves")
+        } else {
+            go(key)
+        }
+    }
+
     Rectangle {
-        id: panel
+        id: mainSheet
+        visible: root.page === "main"
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.right: parent.right
-        width: root.fullWidth ? root.width : (root.page === "main" || root.page === "close") ? root.mainWidth : root.wideWidth
-        color: Theme.surface
-        Behavior on width { NumberAnimation { duration: Theme.transitionMs } }
+        anchors.margins: Theme.sheetInset
+        width: Theme.px(780)
+        radius: Theme.radiusSheet
+        color: Theme.sheet
         MouseArea { anchors.fill: parent }
 
-        Separator {
-            vertical: true
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            anchors.left: parent.left
-        }
-
-        Item {
-            id: content
+        FocusScope {
+            id: mainPage
             anchors.fill: parent
-            anchors.leftMargin: root.fullWidth ? 0 : Theme.px(64)
-            anchors.rightMargin: root.fullWidth ? 0 : Theme.px(Theme.layout.safeMargin)
-            anchors.topMargin: root.fullWidth ? 0 : Theme.px(Theme.layout.safeMarginVertical)
-            anchors.bottomMargin: root.fullWidth ? 0 : Theme.px(Theme.layout.safeMarginVertical)
+            anchors.margins: Theme.sheetPadding
+            focus: root.page === "main"
 
-            // ---------------------------------------------------- main
-            FocusScope {
-                id: mainPage
-                anchors.fill: parent
-                visible: root.page === "main"
-
-                Column {
-                    id: clock
-                    y: Theme.px(10)
-                    width: parent.width
-                    spacing: -Theme.px(6)
-                    Label {
-                        role: "idleClock"
-                        font.pixelSize: Theme.px(112)
-                        text: Clock.text
-                        color: Qt.lighter(Theme.text, 1.05)
-                    }
-                    Label {
-                        role: "idleDate"
-                        font.pixelSize: Theme.px(30)
-                        text: Clock.dateText
-                        color: Theme.muted
-                        leftPadding: Theme.px(2)
-                    }
-                }
-
-                Separator { id: line1; anchors.top: clock.bottom; anchors.topMargin: Theme.px(36); width: parent.width }
+            // What is playing
+            Item {
+                id: nowPlaying
+                width: parent.width
+                height: Theme.px(112)
                 Item {
-                    id: appRow
-                    anchors.top: line1.bottom
-                    width: parent.width
-                    height: Theme.px(108)
-                    Icon {
-                        id: appIcon
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: !cover.visible
-                        isApp: true
-                        appPath: Life.appIcon
-                        size: Theme.px(48)
-                        tint: Theme.accent
+                    id: cover
+                    width: Theme.px(84)
+                    height: Theme.px(112)
+                    readonly property string art: Life.session.art || ""
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Theme.px(14)
+                        color: Theme.raised
+                        visible: coverImage.status !== Image.Ready
+                        Icon { anchors.centerIn: parent; isApp: true; appPath: Life.appIcon; size: Theme.px(44); tint: Theme.accent }
                     }
-                    // A stream shows the game's box art instead of the app icon.
                     Image {
-                        id: cover
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: root.stream && status === Image.Ready
-                        width: Theme.px(54)
-                        height: Theme.px(72)
-                        source: root.stream ? (Life.session.art || "") : ""
-                        sourceSize: Qt.size(width, height)
+                        id: coverImage
+                        anchors.fill: parent
+                        source: cover.art
                         fillMode: Image.PreserveAspectCrop
+                        sourceSize: Qt.size(width * 2, height * 2)
+                        visible: false
                     }
-                    Column {
-                        anchors.left: cover.visible ? cover.right : appIcon.right
-                        anchors.leftMargin: Theme.px(26)
-                        anchors.right: runtimeRow.left
-                        anchors.rightMargin: Theme.px(20)
-                        anchors.verticalCenter: parent.verticalCenter
-                        Label {
-                            width: parent.width
-                            font.pixelSize: Theme.px(34)
-                            text: Life.appLabel
-                        }
-                        Label {
-                            visible: root.stream
-                            width: parent.width
-                            role: "supporting"
-                            color: Theme.muted
-                            text: "on " + (Life.session.hostName || "")
-                        }
-                    }
-                    Row {
-                        id: runtimeRow
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: Theme.px(16)
-                        visible: Life.runningSince > 0
-                        Icon { name: "clock"; size: Theme.px(26); tint: Theme.muted; anchors.verticalCenter: parent.verticalCenter }
-                        Label { role: "value"; font.pixelSize: Theme.px(24); text: root.runtimeText; color: Theme.muted; anchors.verticalCenter: parent.verticalCenter }
+                    ShaderlessRoundedImage {
+                        anchors.fill: parent
+                        image: coverImage
+                        radius: Theme.px(14)
+                        visible: coverImage.status === Image.Ready
                     }
                 }
-                Separator { id: line2; anchors.top: appRow.bottom; width: parent.width }
-
                 Column {
-                    anchors.top: line2.bottom
-                    anchors.topMargin: Theme.px(24)
-                    width: parent.width
-                    spacing: Theme.px(12)
-                    OverlayButton {
-                        id: resume
-                        text: "Resume"; iconName: "play"
-                        KeyNavigation.down: btButton
-                        onActivated: Overlay.close()
-                    }
-                    OverlayButton {
-                        id: btButton
-                        text: "Bluetooth"; iconName: Bt.hasAdapter ? "bluetooth" : "bluetooth-off"
-                        value: Bt.connectedCount > 0 ? String(Bt.connectedCount) : ""
-                        KeyNavigation.up: resume
-                        KeyNavigation.down: netButton
-                        onActivated: root.go("bluetooth")
-                    }
-                    OverlayButton {
-                        id: netButton
-                        text: "Network"; iconName: Theme.networkIcon()
-                        KeyNavigation.up: btButton
-                        KeyNavigation.down: soundButton.visible ? soundButton : closeButton
-                        onActivated: root.go("network")
-                    }
-                    OverlayButton {
-                        id: soundButton
-                        visible: Cfg.sound.enable
-                        text: "Sound"; iconName: Sound.muted ? "volume-off" : "volume"
-                        valueIcon: Sound.available ? Theme.soundIcon(Sound.currentKind) : ""
-                        value: !Sound.available ? "" : Sound.muted ? "—" : String(Sound.volume)
-                        KeyNavigation.up: netButton
-                        KeyNavigation.down: closeButton
-                        onActivated: root.go("sound")
-                    }
-                    Item { width: 1; height: Theme.px(10) }
-                    OverlayButton {
-                        id: closeButton
-                        text: root.stream ? "Stop playing" : "Close app"
-                        iconName: root.stream ? "stop" : "power"; iconTint: Theme.error
-                        KeyNavigation.up: soundButton.visible ? soundButton : netButton
-                        onActivated: root.go("close")
-                    }
-                }
-
-                Separator { anchors.bottom: mainHints.top; anchors.bottomMargin: Theme.px(28); width: parent.width }
-                HintBar {
-                    id: mainHints
-                    anchors.bottom: parent.bottom
-                    hints: [{ a: "select", t: "Select" }, { a: "back", t: "Resume" }]
-                }
-                Keys.onPressed: (event) => {
-                    if (Theme.isBack(event.key)) {
-                        event.accepted = true
-                        Overlay.close()
-                    }
-                }
-            }
-
-            // ---------------------------------------------------- close confirmation
-            FocusScope {
-                id: closePage
-                anchors.fill: parent
-                visible: root.page === "close"
-                Column {
+                    anchors.left: cover.right
+                    anchors.leftMargin: Theme.px(22)
+                    anchors.right: clock.left
+                    anchors.rightMargin: Theme.px(16)
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: -Theme.px(40)
-                    width: parent.width
-                    spacing: Theme.px(12)
-                    Icon { name: root.stream ? "stop" : "power"; size: Theme.px(96); tint: Theme.error }
-                    Item { width: 1; height: Theme.px(28) }
+                    spacing: Theme.px(8)
                     Label {
-                        role: "display"
-                        text: (root.stream ? "Stop playing " : "Close ") + Life.appLabel + "?"
                         width: parent.width
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
+                        font.pixelSize: Theme.px(36)
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: -Theme.px(36) * 0.02
+                        text: Life.appLabel
                     }
                     Label {
-                        visible: root.stream
                         width: parent.width
-                        wrapMode: Text.WordWrap
-                        role: "supporting"
+                        role: "meta"
+                        font.pixelSize: Theme.px(20)
+                        font.letterSpacing: Theme.px(20) * 0.08
                         color: Theme.muted
-                        text: Life.appLabel + " quits on " + (Life.session.hostName || "the host")
-                              + ". Disconnect leaves it running there."
-                    }
-                    Item { width: 1; height: Theme.px(16) }
-                    OverlayButton {
-                        id: confirmClose
-                        text: root.stream ? "Stop playing" : "Close"
-                        iconName: root.stream ? "stop" : "power"; iconTint: Theme.text
-                        KeyNavigation.down: root.stream ? disconnect : keepPlaying
-                        // Stops the app (and for a stream the game on the host); the menu closes with it.
-                        onActivated: root.stream ? Moonlight.stopPlaying() : Life.home()
-                    }
-                    OverlayButton {
-                        id: disconnect
-                        visible: root.stream
-                        text: "Disconnect"
-                        iconName: "link-off"; iconTint: Theme.text
-                        KeyNavigation.up: confirmClose
-                        KeyNavigation.down: keepPlaying
-                        onActivated: Life.home()
-                    }
-                    OverlayButton {
-                        id: keepPlaying
-                        text: "Keep playing"; iconName: "play"; iconTint: Theme.text
-                        KeyNavigation.up: root.stream ? disconnect : confirmClose
-                        onActivated: Overlay.close()
+                        text: root.metaText
                     }
                 }
-                Separator { anchors.bottom: closeHints.top; anchors.bottomMargin: Theme.px(28); width: parent.width }
-                HintBar {
-                    id: closeHints
-                    anchors.bottom: parent.bottom
-                    hints: [{ a: "select", t: "Select" }, { a: "back", t: "Back" }]
+                Label {
+                    id: clock
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    role: "clock"
+                    font.pixelSize: Theme.px(48)
+                    font.letterSpacing: -Theme.px(48) * 0.02
+                    text: Clock.text
                 }
-                Keys.onPressed: (event) => {
-                    if (Theme.isBack(event.key)) {
-                        event.accepted = true
-                        root.go("main")
+            }
+
+            // Session actions: the first fills the row, the others share the next.
+            Flow {
+                id: session
+                anchors.top: nowPlaying.bottom
+                anchors.topMargin: Theme.px(30)
+                width: parent.width
+                spacing: Theme.px(14)
+                Repeater {
+                    id: sessionRepeater
+                    model: root.sessionActions
+                    FlatButton {
+                        required property var modelData
+                        required property int index
+                        width: index === 0 ? session.width
+                             : (session.width - (root.sessionActions.length - 2) * session.spacing) / (root.sessionActions.length - 1)
+                        height: Theme.px(76)
+                        primary: index === 0
+                        danger: !!modelData.danger
+                        text: modelData.label
+                        iconName: modelData.icon
+                        KeyNavigation.up: index > 1 ? null : null
+                        Keys.onUpPressed: if (index > 0) sessionRepeater.itemAt(0).forceActiveFocus()
+                        Keys.onDownPressed: index === 0 ? sessionRepeater.itemAt(1).forceActiveFocus() : tiles.itemAt(0).forceActiveFocus()
+                        Keys.onLeftPressed: if (index > 1) sessionRepeater.itemAt(index - 1).forceActiveFocus()
+                        Keys.onRightPressed: if (index > 0 && index < sessionRepeater.count - 1) sessionRepeater.itemAt(index + 1).forceActiveFocus()
+                        onActivated: root.act(modelData.key)
                     }
                 }
             }
 
-            // ---------------------------------------------------- Bluetooth / Network
-            Loader {
-                id: subLoader
-                anchors.fill: parent
-                active: root.page === "bluetooth" || root.page === "network" || root.page === "sound"
-                sourceComponent: root.page === "bluetooth" ? btPage : root.page === "sound" ? soundPage : netPage
-                onLoaded: Qt.callLater(root.focusPage)
+            Label {
+                id: quickLabel
+                anchors.top: session.bottom
+                anchors.topMargin: Theme.px(30)
+                role: "body"
+                font.pixelSize: Theme.px(22)
+                color: Theme.muted
+                text: "Quick settings"
             }
-            Component {
-                id: btPage
-                BluetoothView {
-                    compact: true
-                    onCloseRequested: root.go("main")
+            Grid {
+                id: grid
+                anchors.top: quickLabel.bottom
+                anchors.topMargin: Theme.px(16)
+                width: parent.width
+                columns: 3
+                spacing: Theme.px(14)
+                readonly property real cell: (width - 2 * spacing) / 3
+                Repeater {
+                    id: tiles
+                    model: root.quick
+                    QuickTile {
+                        required property var modelData
+                        required property int index
+                        width: grid.cell
+                        text: modelData.label
+                        iconName: modelData.icon
+                        value: modelData.value || ""
+                        warn: !!modelData.warn
+                        Keys.onLeftPressed: if (index % 3 > 0) tiles.itemAt(index - 1).forceActiveFocus()
+                        Keys.onRightPressed: if (index % 3 < 2 && index + 1 < tiles.count) tiles.itemAt(index + 1).forceActiveFocus()
+                        Keys.onUpPressed: index >= 3 ? tiles.itemAt(index - 3).forceActiveFocus()
+                                                     : sessionRepeater.itemAt(Math.min(sessionRepeater.count - 1, 1)).forceActiveFocus()
+                        Keys.onDownPressed: if (index + 3 < tiles.count) tiles.itemAt(index + 3).forceActiveFocus()
+                        onActivated: root.openTile(modelData.key)
+                    }
                 }
             }
-            Component {
-                id: soundPage
-                SoundView {
-                    compact: true
-                    onCloseRequested: root.go("main")
-                }
+
+            HintBar {
+                anchors.bottom: parent.bottom
+                hints: [{ a: "select", t: "Select" }, { a: "back", t: "Keep playing" }]
             }
-            Component {
-                id: netPage
-                NetworkView {
-                    compact: true
-                    onCloseRequested: root.go("main")
+            Keys.onPressed: (event) => {
+                if (Theme.isBack(event.key)) {
+                    event.accepted = true
+                    Overlay.close()
                 }
             }
         }
     }
+
+    // ---------------------------------------------------------------- close confirmation
+    Sheet {
+        visible: root.page === "close"
+        focus: visible
+        sheetWidth: Theme.px(780)
+        title: (root.stream ? "Stop playing " : "Close ") + Life.appLabel + "?"
+        onBackRequested: root.go("main")
+        Column {
+            width: parent.width
+            spacing: Theme.px(24)
+            Label {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                role: "body"
+                font.pixelSize: Theme.px(28)
+                text: root.stream ? Life.appLabel + " quits on " + (Life.session.hostName || "the host")
+                                    + ". Disconnect instead leaves it running there."
+                                  : Life.appLabel + " closes and you return home."
+            }
+            Row {
+                spacing: Theme.px(14)
+                FlatButton {
+                    id: confirmClose
+                    text: root.stream ? "Stop playing" : "Close app"
+                    iconName: "power"
+                    danger: true
+                    KeyNavigation.right: keepPlaying
+                    // Stops the app (and for a stream the game on the host); the menu closes with it.
+                    onActivated: root.stream ? Moonlight.stopPlaying() : Life.home()
+                }
+                FlatButton {
+                    id: keepPlaying
+                    text: "Keep playing"
+                    KeyNavigation.left: confirmClose
+                    onActivated: Overlay.close()
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- menus
+    Loader {
+        id: subLoader
+        anchors.fill: parent
+        active: root.page !== "main" && root.page !== "close"
+        sourceComponent: {
+            switch (root.page) {
+            case "bluetooth": return btPage
+            case "sound": return soundPage
+            case "network": return netPage
+            case "controllers": return controllersPage
+            case "players": return playersPage
+            case "stream": return streamPage
+            case "host": return hostPage
+            case "saves": return savesPage
+            default: return null
+            }
+        }
+        onLoaded: Qt.callLater(root.focusPage)
+    }
+    Component { id: btPage; BluetoothView { onCloseRequested: root.go("main") } }
+    Component { id: soundPage; SoundView { onCloseRequested: root.go("main") } }
+    Component { id: netPage; NetworkView { onCloseRequested: root.go("main") } }
+    Component { id: controllersPage; ControllersView { onCloseRequested: root.go("main") } }
+    Component {
+        id: playersPage
+        PlayersView {
+            title: root.app.playersLabel || "Players"
+            slotCount: root.app.players || 4
+            onCloseRequested: root.go("main")
+            onPairRequested: root.go("bluetooth")
+        }
+    }
+    Component { id: streamPage; StreamView { onCloseRequested: root.go("main") } }
+    Component {
+        id: hostPage
+        HostView {
+            onCloseRequested: root.go("main")
+            onOtherHostsRequested: root.showHostsRequested()
+        }
+    }
+    Component { id: savesPage; SaveStatesView { mode: root.savesMode; onCloseRequested: root.go("main") } }
 }

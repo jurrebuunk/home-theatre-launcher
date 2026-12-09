@@ -21,6 +21,8 @@ FocusScope {
     function focusDefault() {
         if (isError || working || type === "displayPasskey" || type === "displayPin")
             cancelButton.forceActiveFocus()
+        else if (type === "confirm" && trustRow.visible)
+            okButton.forceActiveFocus()
         else if (asksCode)
             digits.forceActiveFocus()
         else
@@ -48,94 +50,95 @@ FocusScope {
         }
     }
 
-    // Opaque by default; "transparent" over the menu background.
-    property color backdrop: Theme.background
-    Rectangle { anchors.fill: parent; color: root.backdrop }
+    property color backdrop: "transparent" // unused, kept for callers
+
+    Sheet {
+        title: "Pair device"
+        focus: true
+        hints: [{ a: "select", t: "Select" }, { a: "back", t: "Cancel" }]
+        onBackRequested: {
+            if (root.asksAuth && root.stage === "")
+                Bt.rejectRequest()
+            else
+                Bt.cancelPairing()
+        }
 
     Column {
-        anchors.centerIn: parent
-        spacing: Theme.px(44)
+        width: parent.width
+        spacing: Theme.px(28)
 
         Row {
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: Theme.px(56)
-            Icon { name: Theme.deviceIcon(root.kind); size: Theme.px(100); tint: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
-            Icon { name: "bluetooth"; size: Theme.px(60); tint: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
-        }
-        Label {
-            anchors.horizontalCenter: parent.horizontalCenter
-            role: "display"
-            text: root.deviceName
+            spacing: Theme.px(18)
+            Icon { name: Theme.deviceIcon(root.kind); size: Theme.px(48); tint: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                font.pixelSize: Theme.px(40)
+                font.weight: Font.DemiBold
+                text: root.deviceName
+            }
         }
 
         // Code shown for confirmation / typing on the device
         Rectangle {
             visible: root.showsCode
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Theme.px(640)
-            height: Theme.px(184)
-            color: Theme.surface
-            border.color: Theme.border
-            border.width: Theme.borderWidth
+            width: parent.width
+            height: Theme.px(190)
+            radius: Theme.px(24)
+            color: Theme.raised
             Label {
                 anchors.centerIn: parent
                 role: "code"
+                font.pixelSize: Theme.px(104)
+                font.letterSpacing: Theme.px(104) * 0.08
                 text: root.formatted(root.req.code || "")
             }
         }
         Label {
-            visible: root.type === "displayPasskey" || root.type === "displayPin"
-            anchors.horizontalCenter: parent.horizontalCenter
-            role: "supporting"; color: Theme.muted
-            text: "Type this code on the device"
+            visible: root.showsCode || root.asksAuth || root.working
+            width: parent.width
+            wrapMode: Text.WordWrap
+            role: "body"; color: Theme.muted
+            text: root.type === "displayPasskey" || root.type === "displayPin" ? "Type this code on the device"
+                : root.type === "confirm" ? "Check that the same number shows on the device"
+                : root.asksAuth ? "Allow " + root.deviceName + " to connect?"
+                : "Pairing…"
         }
+        IndeterminateBar { visible: root.working; width: parent.width; running: visible }
 
         // PIN / passkey entry
         DigitEntry {
             id: digits
             visible: root.asksCode
-            anchors.horizontalCenter: parent.horizontalCenter
             length: root.type === "requestPasskey" ? 6 : 4
-            KeyNavigation.down: okButton
+            KeyNavigation.down: trustRow.visible ? trustRow : okButton
         }
 
         Label {
-            visible: root.asksAuth
-            anchors.horizontalCenter: parent.horizontalCenter
-            role: "supporting"; color: Theme.muted
-            text: "Allow " + root.deviceName + " to connect?"
-        }
-        Column {
-            visible: root.working
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: Theme.px(24)
-            Label { anchors.horizontalCenter: parent.horizontalCenter; role: "supporting"; color: Theme.muted; text: "Pairing…" }
-            IndeterminateBar { width: Theme.px(500); running: parent.visible }
-        }
-        Label {
             visible: root.isError
-            anchors.horizontalCenter: parent.horizontalCenter
-            role: "supporting"; color: Theme.error
+            width: parent.width
+            wrapMode: Text.WordWrap
+            role: "body"; color: Theme.danger
             text: root.pair.message || ""
         }
 
-        CheckBox {
-            id: trustBox
+        OverlayButton {
+            id: trustRow
             visible: !root.asksAuth && !root.isError && root.stage !== ""
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: "Trust"
+            property bool checked: false
             iconName: "shield-check"
-            checked: false
-            onToggled: Bt.setTrustOnPair(checked)
+            text: "Trust this device"
+            subtitle: "Reconnects without asking"
+            KeyNavigation.up: root.asksCode ? digits : null
             KeyNavigation.down: okButton.visible ? okButton : cancelButton
+            onActivated: { checked = !checked; Bt.setTrustOnPair(checked) }
+            Toggle { checked: trustRow.checked; inverted: trustRow.activeFocus; anchors.verticalCenter: parent.verticalCenter }
             Connections {
                 target: Bt
-                function onPairingChanged() { if (Object.keys(Bt.pairing).length === 0) trustBox.checked = false }
+                function onPairingChanged() { if (Object.keys(Bt.pairing).length === 0) trustRow.checked = false }
             }
         }
 
         Row {
-            anchors.horizontalCenter: parent.horizontalCenter
             spacing: Theme.px(16)
             FlatButton {
                 id: okButton
@@ -143,15 +146,14 @@ FocusScope {
                 text: root.asksAuth ? "Allow" : "Pair"
                 iconName: "check"
                 KeyNavigation.right: cancelButton
-                KeyNavigation.up: root.asksCode ? digits : (trustBox.visible ? trustBox : null)
+                KeyNavigation.up: trustRow.visible ? trustRow : root.asksCode ? digits : null
                 onActivated: Bt.acceptRequest(root.asksCode ? digits.value : "")
             }
             FlatButton {
                 id: cancelButton
                 text: root.isError ? "Close" : root.asksAuth ? "Deny" : "Cancel"
-                iconName: "x"
                 KeyNavigation.left: okButton.visible ? okButton : null
-                KeyNavigation.up: trustBox.visible ? trustBox : null
+                KeyNavigation.up: trustRow.visible ? trustRow : null
                 onActivated: {
                     if (root.asksAuth && root.stage === "")
                         Bt.rejectRequest()
@@ -159,13 +161,16 @@ FocusScope {
                         Bt.cancelPairing()
                 }
             }
+            Label {
+                visible: root.type !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                leftPadding: Theme.px(12)
+                role: "value"
+                font.pixelSize: Theme.px(24)
+                color: Theme.muted
+                text: Math.floor(root.remaining / 60) + ":" + String(root.remaining % 60).padStart(2, "0")
+            }
         }
-        Label {
-            visible: root.type !== ""
-            anchors.horizontalCenter: parent.horizontalCenter
-            role: "value"
-            color: Theme.faint
-            text: Math.floor(root.remaining / 60) + ":" + String(root.remaining % 60).padStart(2, "0")
-        }
+    }
     }
 }

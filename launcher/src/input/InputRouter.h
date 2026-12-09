@@ -20,6 +20,9 @@ class InputRouter : public QObject
     Q_OBJECT
     Q_PROPERTY(QString lastDevice READ lastDevice NOTIFY lastDeviceChanged)
     Q_PROPERTY(bool navigationEnabled READ navigationEnabled WRITE setNavigationEnabled NOTIFY navigationEnabledChanged)
+    // Connected game controllers in player order:
+    // [{player, name, glyphs (xbox | playstation | wii | …), address, wiiRemote}]
+    Q_PROPERTY(QVariantList controllers READ controllers NOTIFY controllersChanged)
 
 public:
     enum class Kind { Ignored, Gamepad, Keyboard, Remote };
@@ -33,6 +36,10 @@ public:
     QString lastDevice() const { return m_lastDevice; }
     void setLastDevice(const QString &kind);
     bool navigationEnabled() const { return m_navigationEnabled; }
+    QVariantList controllers() const;
+    void setDemoControllers(const QVariantList &controllers);
+    // In-app menu "Swap A / B": flips the confirm button of behavior.input.confirmButton.
+    void setSwapButtons(bool swap);
     void setNavigationEnabled(bool enabled);
 
     // Pure helpers (unit tested)
@@ -60,6 +67,7 @@ Q_SIGNALS:
     void volumeKey(int direction); // +1 up, -1 down, 0 mute (works inside apps too)
     void lastDeviceChanged();
     void navigationEnabledChanged();
+    void controllersChanged();
     // A Bluetooth controller (by address) went unused for behavior.input.controllerIdleMinutes.
     void controllerIdle(const QString &address);
 
@@ -87,6 +95,8 @@ private:
         QString uniq;        // Bluetooth address for wireless controllers
         qint64 lastUse = 0;  // ms since epoch
         bool idleSent = false;
+        QString name;
+        int player = 0;      // 1.. for game controllers (lowest free number on connect)
     };
 
     void rescan();
@@ -114,6 +124,8 @@ private:
     bool m_grabControllers = true;
     bool m_volumeKeys = true;
     bool m_confirmSouth = true;
+    bool m_configSouth = true;
+    QVariantList m_demoControllers;
     double m_deadzone = 0.5;
     QString m_defaultGlyphs;
     QVariantList m_customDevices;

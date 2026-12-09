@@ -45,6 +45,11 @@ QVariantMap AppSpec::toVariant() const
         {QStringLiteral("description"), description},
         {QStringLiteral("icon"), icon},
         {QStringLiteral("type"), type},
+        {QStringLiteral("backdrop"), backdrop},
+        {QStringLiteral("meta"), meta},
+        {QStringLiteral("saveSlots"), saveSlots},
+        {QStringLiteral("players"), players},
+        {QStringLiteral("playersLabel"), playersLabel},
     };
 }
 
@@ -57,34 +62,38 @@ Config::Config(QObject *parent)
 
 void Config::setDefaults()
 {
+    // Flatwork TV tokens (px at 1920×1080, multiplied by uiScale).
     m_colors = {
-        {"background", "#1b1818"}, {"surface", "#252121"}, {"surfaceAlt", "#302b2b"},
-        {"text", "#c4c1c1"}, {"muted", "#918c8c"}, {"faint", "#777272"},
-        {"border", "#666262"}, {"borderStrong", "#7b7676"}, {"accent", "#8aa1a8"},
-        {"focus", "#a5bbc2"}, {"success", "#8fae9a"}, {"warning", "#c2a27d"}, {"error", "#c97070"},
+        {"bg", "#1b1818"}, {"sheet", "#1b1818"}, {"card", "#221e1e"}, {"raised", "#2a2525"}, {"line", "#3a3434"},
+        {"heading", "#ece9e9"}, {"text", "#c4c1c1"}, {"muted", "#9a9595"}, {"faint", "#6e6868"},
+        {"accent", "#8aa1a8"}, {"focusRing", "#ece9e9"}, {"success", "#8fae9a"},
+        {"warning", "#c2a27d"}, {"danger", "#c97070"}, {"scrim", "#1b1818"},
     };
     m_fonts = {
-        {"serif", "STIX Two Text"},
+        {"ui", "Geist"},
         {"mono", "IBM Plex Mono"},
-        {"sizes", QVariantMap{{"display", 56}, {"title", 44}, {"body", 28}, {"supporting", 24},
-                              {"clock", 40}, {"value", 20}, {"code", 96}, {"idleClock", 288},
-                              {"idleDate", 52}}},
+        {"sizes", QVariantMap{{"hero", 112}, {"display", 64}, {"title", 44}, {"item", 28}, {"body", 26},
+                              {"meta", 22}, {"clock", 34}, {"value", 20}, {"code", 96},
+                              {"idleClock", 280}, {"idleDate", 48}}},
     };
     m_layout = {
-        {"uiScale", 1.0}, {"safeMargin", 96}, {"safeMarginVertical", 56}, {"statusRowHeight", 88},
-        {"tile", QVariantMap{{"width", 480}, {"height", 360}, {"padding", 40}, {"focusScale", 1.0}}},
-        {"iconSize", 120}, {"statusIconSize", 32}, {"gap", 48}, {"columns", 4},
-        {"alignment", "center"}, {"borderWidth", 1}, {"focusWidth", 4}, {"focusOffset", 6},
-        {"buttonHeight", 80}, {"rowHeight", 80}, {"transitionMs", 150}, {"glyphStyle", "color"},
-        // Behind the home screen and its panels; panels.dim/blur < 0 means the same as home.
+        {"uiScale", 1.0}, {"safeMargin", 96}, {"safeMarginVertical", 54},
+        {"focus", QVariantMap{{"scale", 1.08}, {"ring", 4}, {"offset", 6}, {"dimRest", 0.55}}},
+        {"radius", QVariantMap{{"card", 20}, {"sheet", 28}, {"key", 18}}},
+        {"sheet", QVariantMap{{"width", 960}, {"inset", 32}, {"padding", 44}}},
+        {"motion", QVariantMap{{"focus", 180}, {"backdrop", 400}, {"sheet", 240}}},
+        // The focused item's picture fills the screen behind home and the libraries.
+        {"backdrop", QVariantMap{{"follow", "focus"}, {"scrim", 0.5}, {"blur", 0}}},
+        {"scrim", QVariantMap{{"overlay", 0.35}, {"dialog", 0.75}}},
+        {"tile", QVariantMap{{"width", 400}, {"height", 225}}},
+        {"iconSize", 96}, {"gap", 40},
+        {"boxArt", QVariantMap{{"width", 200}, {"height", 267}, {"gap", 32}}},
+        {"glyphStyle", "mono"},
+        // Shown when nothing focused has a picture of its own.
         {"background", QVariantMap{{"type", "color"}, {"color", QString()}, {"image", QString()},
                                    {"images", QStringList()}, {"directory", QString()}, {"interval", 30},
                                    {"fadeMs", 1500}, {"shuffle", false}, {"video", QString()},
-                                   {"fill", "cover"}, {"dim", 0.0}, {"blur", 0},
-                                   {"panels", QVariantMap{{"dim", -1}, {"blur", -1}}}}},
-        {"moonlight", QVariantMap{{"cardHeight", 480}, {"focusScale", 1.08},
-                                  {"boxArtBackground", QVariantMap{{"enable", false}, {"dim", 0.6}, {"blur", 40},
-                                                                   {"fadeMs", 400}}}}},
+                                   {"fill", "cover"}, {"dim", 0.0}, {"blur", 0}}},
     };
     m_input = {
         {"confirmButton", "south"}, {"homeHoldMs", 1000}, {"repeatDelayMs", 400},
@@ -225,38 +234,42 @@ bool Config::loadJson(const QByteArray &json)
     for (const char *k : {"width", "height"})
         if (!positive(tile.value(k)))
             m_errors << QStringLiteral("appearance.tile.%1 must be > 0").arg(k);
-    if (tile.value("focusScale").toDouble() < 1 || tile.value("focusScale").toDouble() > 1.5)
-        m_errors << QStringLiteral("appearance.tile.focusScale must be in [1, 1.5]");
-    for (const char *k : {"iconSize", "statusIconSize", "statusRowHeight", "buttonHeight", "rowHeight", "columns"})
-        if (!positive(m_layout.value(k)))
-            m_errors << QStringLiteral("appearance.%1 must be > 0").arg(k);
-    for (const char *k : {"safeMargin", "safeMarginVertical", "gap", "borderWidth", "focusWidth", "focusOffset", "transitionMs"})
+    const QVariantMap boxArt = m_layout.value("boxArt").toMap();
+    for (const char *k : {"width", "height"})
+        if (!positive(boxArt.value(k)))
+            m_errors << QStringLiteral("appearance.boxArt.%1 must be > 0").arg(k);
+    if (!positive(m_layout.value("iconSize")))
+        m_errors << QStringLiteral("appearance.iconSize must be > 0");
+    for (const char *k : {"safeMargin", "safeMarginVertical", "gap"})
         if (m_layout.value(k).toDouble() < 0)
             m_errors << QStringLiteral("appearance.%1 must be >= 0").arg(k);
+    const QVariantMap focus = m_layout.value("focus").toMap();
+    if (focus.value("scale").toDouble() < 1 || focus.value("scale").toDouble() > 1.5)
+        m_errors << QStringLiteral("appearance.focus.scale must be in [1, 1.5]");
+    if (focus.value("dimRest").toDouble() < 0 || focus.value("dimRest").toDouble() > 1)
+        m_errors << QStringLiteral("appearance.focus.dimRest must be in [0, 1]");
+    if (focus.value("ring").toDouble() < 0 || focus.value("offset").toDouble() < 0)
+        m_errors << QStringLiteral("appearance.focus.ring and offset must be >= 0");
+    const QVariantMap backdrop = m_layout.value("backdrop").toMap();
+    if (!QStringList{"focus", "fixed"}.contains(backdrop.value("follow").toString()))
+        m_errors << QStringLiteral("appearance.backdrop.follow must be focus or fixed");
+    if (backdrop.value("scrim").toDouble() < 0 || backdrop.value("scrim").toDouble() > 1)
+        m_errors << QStringLiteral("appearance.backdrop.scrim must be in [0, 1]");
+    if (backdrop.value("blur").toDouble() < 0 || backdrop.value("blur").toDouble() > MaxBlur)
+        m_errors << QStringLiteral("appearance.backdrop.blur must be in [0, %1]").arg(MaxBlur);
+    for (const QString &k : {QStringLiteral("radius"), QStringLiteral("sheet"), QStringLiteral("motion"), QStringLiteral("scrim")}) {
+        const QVariantMap m = m_layout.value(k).toMap();
+        for (auto it = m.cbegin(); it != m.cend(); ++it)
+            if (it.value().toDouble() < 0 || (k == QLatin1String("scrim") && it.value().toDouble() > 1))
+                m_errors << QStringLiteral("appearance.%1.%2 is out of range").arg(k, it.key());
+    }
     const double scale = m_layout.value("uiScale").toDouble();
     if (scale <= 0 || scale > 4)
         m_errors << QStringLiteral("appearance.uiScale must be in (0, 4]");
-    if (!QStringList{"left", "center"}.contains(m_layout.value("alignment").toString()))
-        m_errors << QStringLiteral("appearance.alignment must be left or center");
 
     validateIdle();
     validateDevices();
     validateBackground(QStringLiteral("appearance.background"), m_layout.value("background").toMap());
-    const QVariantMap panels = m_layout.value("background").toMap().value("panels").toMap();
-    if (panels.value("dim").toDouble() > 1 || panels.value("blur").toDouble() > MaxBlur)
-        m_errors << QStringLiteral("appearance.background.panels: dim must be <= 1 and blur <= %1").arg(MaxBlur);
-    const QVariantMap ml = m_layout.value("moonlight").toMap();
-    if (ml.value("cardHeight").toDouble() < 120 || ml.value("cardHeight").toDouble() > 800)
-        m_errors << QStringLiteral("appearance.moonlight.cardHeight must be in [120, 800]");
-    if (ml.value("focusScale").toDouble() < 1 || ml.value("focusScale").toDouble() > 1.5)
-        m_errors << QStringLiteral("appearance.moonlight.focusScale must be in [1, 1.5]");
-    const QVariantMap art = ml.value("boxArtBackground").toMap();
-    if (art.value("dim").toDouble() < 0 || art.value("dim").toDouble() > 1)
-        m_errors << QStringLiteral("appearance.moonlight.boxArtBackground.dim must be in [0, 1]");
-    if (art.value("blur").toDouble() < 0 || art.value("blur").toDouble() > MaxBlur)
-        m_errors << QStringLiteral("appearance.moonlight.boxArtBackground.blur must be in [0, %1]").arg(MaxBlur);
-    if (art.value("fadeMs").toInt() < 0)
-        m_errors << QStringLiteral("appearance.moonlight.boxArtBackground.fadeMs must be >= 0");
     if (m_input.value("controllerIdleMinutes").toDouble() < 0)
         m_errors << QStringLiteral("behavior.input.controllerIdleMinutes must be >= 0");
     if (m_overlay.value("dim").toDouble() < 0 || m_overlay.value("dim").toDouble() > 1)
@@ -275,6 +288,14 @@ bool Config::loadJson(const QByteArray &json)
         a.label = o.value("label").toString();
         a.description = o.value("description").toString();
         a.icon = o.value("icon").toString();
+        a.backdrop = o.value("backdrop").toString();
+        a.meta = o.value("meta").toString();
+        const QJsonObject saves = o.value("saveStates").toObject();
+        a.saveSlots = saves.value("slots").toInt(0);
+        a.players = o.value("players").toInt(0);
+        a.playersLabel = o.value("playersLabel").toString(QStringLiteral("Players"));
+        a.saveCommand = toStringList(saves.value("save"));
+        a.loadCommand = toStringList(saves.value("load"));
         a.type = o.value("type").toString(QStringLiteral("app"));
         a.streamArguments = toStringList(o.value("streamArguments"));
         const QJsonObject library = o.value("library").toObject();
@@ -322,6 +343,12 @@ bool Config::loadJson(const QByteArray &json)
             m_errors << where + QStringLiteral(": unknown builtin icon '%1'").arg(a.icon);
         if (a.label.isEmpty())
             m_errors << where + QStringLiteral(": empty label");
+        if (!a.backdrop.isEmpty() && !a.backdrop.startsWith(QLatin1Char('/')) && !a.backdrop.startsWith(QLatin1String("builtin:")))
+            m_errors << where + QStringLiteral(": backdrop must be an absolute path");
+        if (a.saveSlots < 0 || a.saveSlots > 10)
+            m_errors << where + QStringLiteral(": saveStates.slots must be in 0..10");
+        if (a.saveSlots > 0 && (a.saveCommand.isEmpty() || a.loadCommand.isEmpty()))
+            m_errors << where + QStringLiteral(": saveStates needs save and load commands");
         if (!QStringList{"app", "moonlight", "library"}.contains(a.type))
             m_errors << where + QStringLiteral(": type must be app, moonlight or library");
         if (a.type == QLatin1String("library")) {
@@ -446,7 +473,7 @@ void Config::loadDemoApps()
     m_apps.clear();
     AppSpec a;
     a.id = "moonlight";
-    a.label = "Moonlight";
+    a.label = "Game streaming";
     a.description = "Stream games from the PC";
     a.icon = "builtin:stream";
     a.type = "moonlight";
@@ -454,12 +481,32 @@ void Config::loadDemoApps()
     a.readyAnyWindow = true;
     a.exitOnWindowClosed = true;
     m_apps << a;
+    AppSpec w;
+    w.id = "wii";
+    w.label = "Nintendo Wii";
+    w.description = "Wii games";
+    w.icon = "builtin:wii";
+    w.type = "library";
+    w.libraryDirectories = {"/demo/Wii"};
+    w.libraryExtensions = {"rvz"};
+    w.libraryArguments = {"{file}"};
+    w.command = {"/bin/true"};
+    w.readyAnyWindow = true;
+    w.exitOnWindowClosed = true;
+    w.saveSlots = 6;
+    w.players = 4;
+    w.playersLabel = "Wii Remotes";
+    w.saveCommand = {"/bin/true", "save", "{slot}"};
+    w.loadCommand = {"/bin/true", "load", "{slot}"};
+    m_apps << w;
     AppSpec b;
     b.id = "android-tv";
     b.label = "Android TV";
     b.description = "Apps and streaming services";
-    b.icon = "builtin:tv";
+    b.icon = "builtin:android-tv";
+    b.backdrop = "builtin:living-room";
     b.command = {"/bin/true"};
+    b.systemUnits = {"waydroid-container.service"};
     b.readyAnyWindow = true;
     b.exitOnWindowClosed = true;
     m_apps << b;

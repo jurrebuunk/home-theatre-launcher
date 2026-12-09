@@ -3,62 +3,78 @@
 A minimal, controller-friendly TV launcher for NixOS. It is configured
 entirely through Nix: one persistent **labwc** compositor, a fullscreen
 **Qt 6 / QML** interface, and **systemd** supervising every app. You can
-launch any application you configure; Moonlight and Waydroid are only
-ready-made examples. Moonlight gets a library of its own: the apps of your
-paired PCs as box art, with Wake-on-LAN, host discovery and pairing, and an
-in-app menu that knows it is a stream. The launcher also includes a full Bluetooth menu, a
-Network screen (Ethernet details and Wi-Fi with an on-screen keyboard), an
-in-app menu over running apps, sound output and volume control,
-notifications that appear over everything, an idle screen with a large
-clock, an internet indicator and a clock.
+launch any application you configure; Moonlight, Dolphin and Waydroid are
+ready-made examples.
+
+The look is **Flatwork TV**: the picture is the interface. The focused app's
+or game's artwork fills the screen, its name is big on the picture and A does
+what the button under it says (**Continue** the last game, open the
+**Library**, **Open** an app). Focus lifts and rings; everything else steps
+back. Pills for actions, rounded cards for content, sheets for menus; one flat
+dim layer, no gradients or glass.
+
+What is in it:
+
+- **Home**: one row of app tiles, the backdrop following focus, and
+  Continue for the last game of a library.
+- **Game streaming** (Moonlight): the games of your paired PCs as box art,
+  Wake-on-LAN, host discovery and pairing; the in-app menu knows it is a
+  stream (Disconnect, Stop playing on the host, switch to another game of the
+  PC, stream resolution / frame rate / bitrate / statistics and Reconnect).
+- **Game libraries** (e.g. Dolphin for the Wii): game files as box art, player
+  slots with lights and battery, and **save states** from the in-app menu.
+- **In-app menu** over a running app: session actions and a grid of quick
+  settings (controllers, sound, network, Bluetooth, …), each opening its sheet.
+- **Controllers**: players in order with battery, Swap A / B, controller as
+  mouse for streams.
+- Bluetooth, Network (Ethernet details, Wi-Fi with an on-screen keyboard),
+  Sound (volume and output), notifications and a volume indicator over
+  everything, readable start / stop errors, and an idle screen with a big
+  clock over a slideshow.
 
 ![Home](docs/screenshots/home.png)
-*Home: app tiles with Bluetooth, sound, network and the clock.*
-
-![Idle screen](docs/screenshots/idle-image.png)
-*Idle screen: a large clock over a colour, picture, slideshow or video.*
+*Home: the last game's art fills the screen; A continues it.*
 
 ![In-app menu](docs/screenshots/overlay.png)
-*In-app menu over a running app, which keeps running dimmed behind it.*
+*In-app menu over a stream: session actions and quick settings.*
 
-The design is in `docs/design/` (rendered from the original PDF) and
-follows flatwork-ui: flat, dark and square. The icons come from established
-packs rather than the design's line drawings:
-
-- **Interface and app icons:** Google [Material Symbols](https://fonts.google.com/icons),
-  *Sharp* style at weight 300, with square corners and thin strokes to match
-  the design.
-- **Button prompts:** the real Xbox / PS5 / Wii and keyboard glyphs from Kenney
-  *Input Prompts*.
+Try all of it in a VM with fake apps and a fake streaming PC: `nix run .#vm`
+(see [Try it in a VM](#try-it-in-a-vm)).
 
 ## More screenshots
 
-Rendered by the app itself (`--screenshot`, demo data) at 1920×1080.
+Rendered by the app itself (`--screenshot`, demo data) at 1920×1080. The
+design is the *Flatwork TV* page of the Home Theatre Launcher design canvas;
+`docs/design/` holds the earlier square design.
 
 | | |
 |---|---|
-| ![Moonlight library](docs/screenshots/moonlight.png) | ![Moonlight hosts](docs/screenshots/moonlight-hosts.png) |
-| **Moonlight**: the host's apps as box art; ▶ marks what runs on the PC | **Hosts**: wake, choose the main host, remove; pair found PCs or add one by address |
-| ![Moonlight pairing](docs/screenshots/moonlight-pair.png) | ![Stop playing](docs/screenshots/overlay-stream-stop.png) |
-| **Pairing**: enter the PIN on the PC | In a stream the menu offers **Stop playing** (quits the game on the PC) or **Disconnect** |
+| ![Game streaming library](docs/screenshots/moonlight.png) | ![Wii library](docs/screenshots/library.png) |
+| **Game streaming**: the PC's games as box art; *Running* marks what runs on the PC | **Game library** (Dolphin): the focused game fills the screen |
+| ![Hosts](docs/screenshots/moonlight-hosts.png) | ![Host asleep](docs/screenshots/moonlight-asleep.png) |
+| **Hosts**: wake, make main, remove; pair found PCs or add one by address | A sleeping host: Wake or choose another |
+| ![Pair host](docs/screenshots/moonlight-pair.png) | ![Wii menu](docs/screenshots/overlay-wii.png) |
+| **Pairing**: enter the PIN on the PC | In-app menu of a Wii game: Wii Remotes, save and load states |
+| ![Save states](docs/screenshots/overlay-saves.png) | ![Wii Remotes](docs/screenshots/overlay-players.png) |
+| **Save states**: six slots with when they were saved | **Wii Remotes**: four players, lights and battery |
+| ![Controllers](docs/screenshots/overlay-controllers.png) | ![Stream settings](docs/screenshots/overlay-stream-settings.png) |
+| **Controllers**: players, battery, Swap A / B, controller as mouse | **Stream**: resolution, frame rate, bitrate, statistics, Reconnect |
+| ![Host menu](docs/screenshots/overlay-stream-host.png) | ![Stop playing](docs/screenshots/overlay-close.png) |
+| **Host**: switch to another game of the PC | Stop playing / close confirmation |
 | ![Starting](docs/screenshots/starting.png) | ![Closing](docs/screenshots/closing.png) |
-| **Starting…** shown above the app until its window is ready | **Closing…** while the app and its services stop |
-| ![Bluetooth](docs/screenshots/bluetooth.png) | ![Bluetooth, PlayStation prompts](docs/screenshots/bluetooth-playstation.png) |
-| **Bluetooth** menu with Xbox button prompts | Prompts follow the last-used controller (PS5) |
-| ![Pairing](docs/screenshots/pairing.png) | ![No adapter](docs/screenshots/bt-no-adapter.png) |
-| **Pairing**: confirm the passkey; trust is opt-in | No Bluetooth adapter |
+| **Starting…** on the game's art; B cancels | **Closing…** with each part as it stops |
 | ![Start failed](docs/screenshots/error-start.png) | ![Still closing](docs/screenshots/error-stop.png) |
-| Readable start error with Retry / Dismiss | Cleanup incomplete: Stop again forces it and launches stay blocked |
+| Start error with Retry / Dismiss and folded details | Cleanup incomplete: Stop again; other apps stay paused |
+| ![Bluetooth](docs/screenshots/bluetooth.png) | ![Pairing](docs/screenshots/pairing.png) |
+| **Bluetooth**: paired and nearby devices | **Pairing**: confirm the passkey; trust is opt-in |
+| ![No adapter](docs/screenshots/bt-no-adapter.png) | ![Sound](docs/screenshots/sound.png) |
+| No Bluetooth adapter | **Sound**: volume and output |
 | ![Wi-Fi](docs/screenshots/network-wifi.png) | ![Wi-Fi password](docs/screenshots/network-password.png) |
-| **Network → Wi-Fi**: power, timed scan, networks with signal / lock / connected | Password entry with the on-screen keyboard (A type, X delete, Menu connect) |
-| ![Ethernet](docs/screenshots/network-ethernet.png) | ![Idle, plain](docs/screenshots/idle.png) |
-| **Network → Ethernet**: speed, reachability, Automatic / Manual IPv4 | **Idle screen** on a plain colour |
-| ![In-app Bluetooth](docs/screenshots/overlay-bluetooth.png) | ![Sound screen](docs/screenshots/sound.png) |
-| Bluetooth from inside an app | **Sound** screen from the home status row |
-| ![In-app Network](docs/screenshots/overlay-network.png) | ![Close app](docs/screenshots/overlay-close.png) |
-| Network from inside an app | Close confirmation |
-| ![Sound](docs/screenshots/overlay-sound.png) | ![Notifications](docs/screenshots/notifications.png) |
-| **Sound**: volume and output (TV, soundbar, Bluetooth headphones) | **Notifications** and the volume indicator over an app, never dimmed |
+| **Network → Wi-Fi** | Password with the on-screen keyboard (A type, X delete, Menu connect) |
+| ![Ethernet](docs/screenshots/network-ethernet.png) | ![Idle](docs/screenshots/idle-image.png) |
+| **Network → Ethernet**: link, internet, Automatic / Manual | **Idle screen**: big clock over a picture or slideshow |
+| ![Notifications](docs/screenshots/notifications.png) | ![In-app Bluetooth](docs/screenshots/overlay-bluetooth.png) |
+| **Notifications** (top right) and the volume indicator, never dimmed | Menus open as sheets over the running app |
 
 ## Use it from a NixOS flake
 
@@ -89,19 +105,24 @@ Rendered by the app itself (`--screenshot`, demo data) at 1920×1080.
     user = "theatre";
     apps = [
       (home-theatre-launcher.lib.apps.moonlight { inherit pkgs; })
+      (home-theatre-launcher.lib.apps.dolphin { inherit pkgs; directories = [ "/home/theatre/Games/Wii" ]; })
       (home-theatre-launcher.lib.apps.waydroid { inherit pkgs; })
       # any other application:
       {
         id = "kodi";
         label = "Kodi";
         icon = "material:live_tv";       # any Material Symbol, builtin:<name>, or a path
+        backdrop = ./kodi-backdrop.jpg;   # fills the screen while the tile has focus
         command = [ "${pkgs.kodi-wayland}/bin/kodi" ];
         ready.window.appId = "kodi";
       }
     ];
     appearance = {
       uiScale = 1.25;                     # bigger for a far couch
-      tile = { width = 480; height = 360; focusScale = 1.05; }; # selected tile grows 5 %
+      colors.accent = "#8aa1a8";
+      focus = { scale = 1.08; ring = 4; dimRest = 0.55; };
+      backdrop = { follow = "focus"; scrim = 0.5; };
+      radius = { card = 20; sheet = 28; };
     };
     behavior.internet = {
       interface = "ens18";
@@ -160,36 +181,42 @@ clock) and `blur` (0–64, 0 = sharp) apply to pictures and video. Set
 `behavior.idle.enable = false` to turn it off. The date line uses
 `behavior.clock.dateFormat` and `locale`.
 
-### Menu background
+### Appearance
 
-`appearance.background` takes the same options as the idle background
-(`type`, `image`, `images`, `directory`, `video`, `fill`, `dim`, `blur`, …).
-It shows behind the home screen and its panels (Bluetooth, Network, Sound,
-Moonlight). Panels can use a different dim or blur so lists stay readable;
-when unset they match the home screen:
+Every token of the design is an option under `appearance` (sizes are px at
+1920×1080, multiplied by `uiScale`):
 
-```nix
-appearance.background = {
-  type = "image";
-  image = ./wallpaper.jpg;
-  dim = 0.3;
-  blur = 16;
-  panels = { dim = 0.6; blur = 48; };
-};
-```
+| Option | Default | |
+|---|---|---|
+| `colors.{bg,sheet,card,raised,line,heading,text,muted,faint,accent,focusRing,warning,danger,scrim}` | Flatwork TV palette | `heading` also fills focused rows and pills |
+| `fonts.ui`, `fonts.mono` | Geist, IBM Plex Mono | `{ family; package; }`; `fonts.sizes.*` per role |
+| `focus.{scale,ring,offset,dimRest}` | 1.08, 4, 6, 0.55 | lift, ring width and gap, opacity of the rest of a row |
+| `backdrop.{follow,scrim,blur}` | `"focus"`, 0.5, 0 | `fixed` always shows `background` |
+| `scrim.{overlay,dialog}` | 0.35, 0.75 | dim behind sheets and dialogs |
+| `radius.{card,sheet,key}` | 20, 28, 18 | |
+| `sheet.{width,inset,padding}` | 960, 32, 44 | |
+| `motion.{focus,backdrop,sheet}` | 180, 400, 240 ms | |
+| `tile`, `iconSize`, `gap`, `boxArt` | 400×225, 96, 40, 200×267 | home tiles and library cards |
+| `glyphStyle` | `"mono"` | button prompts in white, or `"color"` |
 
-The blurred picture is rendered once and cached, so a static background costs
-nothing while browsing. Blur needs the GPU renderer. With Qt's software
-renderer, pictures show sharp.
+`appearance.background` (same options as the idle background: `type`,
+`image`, `images`, `directory`, `video`, `fill`, `dim`, `blur`, …) shows
+behind home and the menus when the focused item has no picture of its own.
+Options of the earlier square design (`columns`, `alignment`, `borderWidth`,
+`moonlight.cardHeight`, `background.panels`, …) are still accepted with a
+warning; `tile.focusScale`, `focusWidth`, `fonts.serif` and
+`moonlight.boxArtBackground.{dim,blur}` are renamed.
 
 ### In-app menu
 
 While an app runs, a short press of Guide / PS (or `KEY_HOMEPAGE` on a
-remote) opens a side panel over it: clock, the app and how long it has run,
-**Resume**, **Bluetooth**, **Network** and **Close app** (with a
-confirmation). The app keeps running and moving behind a dim layer. Holding
-the button still returns straight home. The menu never opens on the launcher
-itself.
+remote) opens a sheet over it: what is playing and for how long, the clock,
+**Keep playing** and **Close app** (or, for a stream, **Disconnect** and
+**Stop playing**), and quick settings that open their own sheets:
+Controllers (or the player slots), Save / Load state, Sound, Network,
+Bluetooth and, for a stream, Stream and Host. The app keeps running behind a
+dim layer. Holding the button still returns straight home. The menu never
+opens on the launcher itself.
 
 ```nix
 behavior.overlay = {
@@ -202,6 +229,13 @@ behavior.overlay = {
 
 Combos fire when they are released, so the app never keeps a stuck button.
 `ToggleOverlay()` on the control API can back a compositor keybinding too.
+
+**Controllers** lists the connected controllers in player order (lights and
+battery). *Swap A / B buttons* flips confirm and back in the menus and is
+passed to streams (`--swap-gamepad-buttons`); *Use controller as mouse* sets
+moonlight-qt's own setting for the next stream. The launcher remembers these,
+the stream settings and the last game per app in
+`$XDG_STATE_HOME/home-theatre-launcher/prefs.json`.
 
 ### Custom button prompts
 
@@ -234,22 +268,43 @@ device is (controller, keyboard or remote).
 ### Game libraries
 
 An app with `type = "library"` (an emulator, say) opens a row of the games in
-its folders instead of starting right away; a game starts as
-`command library.arguments`, with `{file}` replaced by its path. Titles come
-from the file names without region tags; a picture next to a game with the same
-name (`Mario Kart Wii (Europe).rvz` + `Mario Kart Wii (Europe).jpg`) is its box
-art. Cards and the box-art backdrop use the `appearance.moonlight` settings.
+its folders; a game starts as `command library.arguments`, with `{file}`
+replaced by its path. Titles come from the file names without region tags; a
+picture next to a game with the same name (`Mario Kart Wii (Europe).rvz` +
+`Mario Kart Wii (Europe).jpg`) is its box art and fills the screen while the
+game has focus. Home then offers **Continue** for the last game played (and
+**Library**, or Y on the tile).
+
+`players` turns the in-app menu's Controllers tile into player slots (lights,
+battery, an empty slot waits for a remote). `saveStates` adds Save state and
+Load state: a sheet with the slots and when each was saved; picking one closes
+the menu, gives the app focus back and runs the command with `{slot}`
+replaced. The `lib.apps.dolphin` preset does all of this, pressing Dolphin's
+own keys (Shift+F*n* saves, F*n* loads) with wtype:
 
 ```nix
+(home-theatre-launcher.lib.apps.dolphin {
+  inherit pkgs;
+  directories = [ "/home/theatre/Games/Wii" ];
+})
+# which is roughly:
 {
-  id = "dolphin";
-  label = "Dolphin";
+  id = "wii";
+  label = "Nintendo Wii";
+  icon = "builtin:wii";
   type = "library";
   command = [ "${pkgs.dolphin-emu}/bin/dolphin-emu" ];
   library = {
     directories = [ "/home/theatre/Games/Wii" ];
     extensions = [ "iso" "rvz" "wbfs" "gcm" "gcz" "ciso" "wia" ];
     arguments = [ "--batch" "--exec" "{file}" ];
+  };
+  players = 4;
+  playersLabel = "Wii Remotes";
+  saveStates = {
+    slots = 6;
+    save = [ "${pkgs.wtype}/bin/wtype" "-M" "shift" "-k" "F{slot}" "-m" "shift" ];
+    load = [ "${pkgs.wtype}/bin/wtype" "-k" "F{slot}" ];
   };
 }
 ```
@@ -261,17 +316,14 @@ When the game exits, the row is back with that game selected.
 An app with `type = "moonlight"` (the `lib.apps.moonlight` preset sets it)
 opens a library instead of starting moonlight-qt's own interface:
 
-- **Library:** the apps of the selected host as box art, in one row like the
-  home screen (`appearance.moonlight.cardHeight`, default 480; the cards keep
-  their 204:320 shape). The selected card grows by `appearance.moonlight.focusScale`
-  (default 1.08; 1 turns it off). With
-  `appearance.moonlight.boxArtBackground = { enable = true; dim = 0.6; blur = 40; }`
-  the focused app's box art fills the background. It cross-fades
-  (`fadeMs`) as focus moves. The app running on
-  the PC carries a ▶ badge. **A** plays it: the stream starts as
-  `moonlight stream <host> <app> <streamArguments>` and is supervised like
-  any app. If another app runs on the PC, the launcher asks to quit it first.
-  The host name at the top switches between paired hosts; **Y** opens Hosts.
+- **Library:** the games of the selected host as box art in one row; the
+  focused game's art fills the screen and its name is big on it. The game
+  running on the PC carries a *Running* badge. **A** plays it: the stream
+  starts as `moonlight stream <host> <app> <streamArguments> <stream settings>`
+  and is supervised like any app. If another game runs on the PC, the
+  launcher asks to quit it first. The host pill at the top switches between
+  paired hosts; **Y** opens Hosts. A host that sleeps shows **Wake** and
+  **Choose host** instead.
 - **Hosts:** paired PCs with their address, the main host (★, opened first)
   and whether they are online (🔗) or asleep (☾). Expand one for **Wake**
   (Wake-on-LAN) or **Open**, **Main host** and **Remove**. PCs announcing
@@ -282,6 +334,10 @@ opens a library instead of starting moonlight-qt's own interface:
 - **In-app menu during a stream:** shows the game and the PC and offers
   **Stop playing**, which ends the stream *and* quits the game on the PC, or
   **Disconnect**, which leaves the game running there to resume later.
+  **Stream** sets resolution, frame rate, bitrate and on-screen statistics
+  (they apply from the next connection; **Reconnect** restarts the stream now).
+  **Host** switches to another game of the PC (quitting the current one
+  there first) or goes to the other hosts.
 
 Hosts are kept in moonlight-qt's own settings, so its regular interface sees
 the same PCs. Status, app lists and box art come directly from the host's
@@ -364,9 +420,11 @@ Each entry in `apps` accepts these fields:
 
 | option | meaning |
 |---|---|
-| `type` | `app` (default) or `moonlight` (the tile opens the Moonlight library) |
+| `type` | `app` (default), `moonlight` (the tile opens the game streaming library) or `library` (a row of game files) |
 | `streamArguments` | Moonlight only: extra `moonlight stream` options |
-| `id`, `label`, `description`, `icon` | identity; `icon` is `material:<name>` (any [Material Symbol](https://fonts.google.com/icons)), `builtin:stream` / `tv` / `android` / `gamepad` / `desktop` / `cast` / `music` / `movie` / `web`, or a path to an SVG/PNG |
+| `id`, `label`, `description`, `icon` | identity; `icon` is `material:<name>` (any [Material Symbol](https://fonts.google.com/icons)), `builtin:stream` / `tv` / `android` / `android-tv` / `wii` / `gamepad` / `desktop` / `cast` / `music` / `movie` / `web`, or a path to an SVG/PNG |
+| `backdrop`, `meta` | picture behind home while the tile has focus (path or `builtin:living-room` / `mountains`); small line above the title |
+| `library.*`, `players`, `playersLabel`, `saveStates.*` | game libraries: see [Game libraries](#game-libraries) |
 | `command`, `environment`, `workingDirectory` | argv executed directly (no shell) in a transient unit `htl-app-<id>.service` |
 | `ready.window.appId` / `appIdRegex` / `titleRegex` / `any` | ready when a matching Wayland window is mapped |
 | `ready.dbusName` | ready when this session-bus name appears |
@@ -432,17 +490,43 @@ cmake -S launcher -B launcher/build -G Ninja -DWLR_PROTOCOLS_DIR=$(nix eval --ra
 ninja -C launcher/build && (cd launcher/build && ctest)
 
 nix run .#demo                   # windowed demo: fake apps, Bluetooth and network
+nix run .#vm                     # the whole session in a VM (see below)
 ./launcher/build/home-theatre-launcher --screenshot bluetooth:/tmp/bt.png [--glyphs playstation]
 nix flake check                  # package + unit tests + the NixOS VM tests
 ```
 
 Screenshot views: `home`, `starting`, `closing`, `error-start`, `error-stop`,
 `bluetooth`, `pairing`, `bt-no-adapter`, `network-wifi`, `network-password`,
-`network-ethernet`, `idle`, `idle-image`, `overlay`, `overlay-bluetooth`,
-`overlay-network`, `overlay-sound`, `overlay-close`, `sound`, `notifications`, `volume`, `moonlight`,
-`moonlight-hosts`, `moonlight-pair`, `overlay-stream`, `overlay-stream-stop`. The README images in
-`docs/screenshots/` are made this way (fonts via `FONTCONFIG_FILE` with STIX Two
-and IBM Plex Mono).
+`network-ethernet`, `idle`, `idle-image`, `sound`, `notifications`, `volume`,
+`moonlight`, `moonlight-hosts`, `moonlight-pair`, `moonlight-asleep`,
+`library`, `overlay`, `overlay-wii`, `overlay-close`, `overlay-controllers`,
+`overlay-players`, `overlay-saves`, `overlay-stream-settings`,
+`overlay-stream-host`, `overlay-bluetooth`, `overlay-network`, `overlay-sound`.
+The README images in `docs/screenshots/` are made this way (fonts via
+`FONTCONFIG_FILE` with Geist and IBM Plex Mono). With Qt's software renderer
+(as in these screenshots) box art has square corners and nothing is blurred.
+
+### Try it in a VM
+
+```sh
+nix run .#vm
+```
+
+boots the complete session (greetd → labwc → launcher) in a QEMU window at
+1920×1080, with demo content: a fake game streaming PC with nine games and
+box art (and an unpaired *Office PC* to pair), a Wii-style library whose
+"emulator" is a terminal — the save / load key presses from the in-app menu
+show up in it — and an Android TV stand-in with a system unit, so closing shows
+its steps. Use the keyboard: arrows, Enter (A), Escape (B), F2 (Y), Delete
+(X), Menu; **Home** (or Guide on a passed-through controller) opens the
+in-app menu. The VM's disk is
+`~/.local/state/home-theatre-launcher/demo-vm.qcow2`; delete it to start
+fresh. The guest renders in software, so it runs anywhere, but without blur
+and with square box-art corners (the TV's GPU does both).
+
+The `vm-demo` check boots the same configuration and walks through it
+(library, a game with a save state, a stream with its menu, Android TV
+closing) with screenshots.
 
 The `vm-network` check runs the Network screen against a real NetworkManager
 and a simulated Wi-Fi access point (`mac80211_hwsim` + hostapd): scanning, a
@@ -470,7 +554,7 @@ These can only be confirmed with real hardware:
 
 ## Third-party assets
 
-- Material Symbols (Google), Apache-2.0: `launcher/assets/icons`, `launcher/assets/apps`
+- Material Symbols Rounded (Google, weight 300), Apache-2.0: `launcher/assets/icons`, `launcher/assets/apps`
   (`launcher/assets/LICENSE-material-symbols.txt`). To refresh or remap them, run
   `scripts/vendor-material-icons.sh [version]`.
 - Controller and keyboard glyphs: Kenney *Input Prompts*, CC0 (`launcher/assets/glyphs/LICENSE-kenney.txt`).

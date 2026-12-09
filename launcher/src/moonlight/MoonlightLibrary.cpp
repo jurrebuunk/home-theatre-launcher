@@ -1,5 +1,9 @@
 #include "MoonlightLibrary.h"
 
+#include "state/Prefs.h"
+
+#include <QSettings>
+
 #include "Config.h"
 #include "lifecycle/LifecycleController.h"
 
@@ -79,10 +83,26 @@ MoonlightLibrary::MoonlightLibrary(const Config *config, LifecycleController *li
 
     // Stop playing: once the stream has closed, quit the game on the host.
     connect(m_life, &LifecycleController::changed, this, [this] {
+        // Reconnect: the stream closed, start it again with the new settings.
+        if (!m_reconnect.isEmpty() && m_life->state() != LifecycleController::State::Running
+            && m_life->state() != LifecycleController::State::Closing) {
+            const QVariantMap s = m_reconnect;
+            m_reconnect.clear();
+            if (m_life->state() == LifecycleController::State::Launcher) {
+                QStringList args{QStringLiteral("stream"), s.value("host").toString(), s.value("appName").toString()};
+                args += m_streamArgs;
+                if (m_prefs)
+                    args += m_prefs->streamArguments();
+                applyMoonlightSettings();
+                QTimer::singleShot(0, this, [this, args, s] { m_life->launchSession(m_appId, args, s); });
+            }
+            return;
+        }
         if (m_quitHost.isEmpty())
             return;
         if (m_life->state() == LifecycleController::State::Error) {
             m_quitHost.clear();
+            m_switchApp = 0;
             return;
         }
         if (m_life->state() != LifecycleController::State::Launcher)
@@ -92,13 +112,26 @@ MoonlightLibrary::MoonlightLibrary(const Config *config, LifecycleController *li
         m_quitHost.clear();
         if (m_hosts.isEmpty())
             reload();
-        quitOnHost(uuid, [this, uuid, app](bool ok) {
+        const int next = m_switchApp;
+        m_switchApp = 0;
+        quitOnHost(uuid, [this, uuid, app, next](bool ok) {
             const HostState *h = state(uuid);
             const QString name = h ? h->conf.name : QString();
-            if (ok)
-                Q_EMIT stopped(app, name);
-            else
+            if (!ok) {
                 setMessage(QStringLiteral("Couldn’t quit %1 on %2").arg(app, name));
+                return;
+            }
+            if (next == 0) {
+                Q_EMIT stopped(app, name);
+                return;
+            }
+            // Switch: start the other app of the same host.
+            if (h)
+                for (const Moonlight::App &a : h->apps)
+                    if (a.id == next) {
+                        launch(*h, a);
+                        return;
+                    }
         });
     });
 
@@ -562,9 +595,65 @@ void MoonlightLibrary::launch(const HostState &h, const Moonlight::App &app)
     QString art;
     if (const QString p = artPath(h.conf.uuid, app.id); !p.isEmpty())
         art = QUrl::fromLocalFile(p).toString();
-    m_life->launchSession(m_appId, QStringList{QStringLiteral("stream"), h.conf.uuid, app.name} + m_streamArgs,
+    QStringList args = QStringList{QStringLiteral("stream"), h.conf.uuid, app.name} + m_streamArgs;
+    if (m_prefs) {
+        args += m_prefs->streamArguments();
+        m_prefs->setRecent(m_appId, {{"title", app.name}, {"art", art}, {"host", h.conf.uuid},
+                                     {"hostName", h.conf.name}, {"gameId", app.id}});
+    }
+    applyMoonlightSettings();
+    m_life->launchSession(m_appId, args,
                           {{"host", h.conf.uuid}, {"hostName", h.conf.name}, {"appId", app.id},
                            {"appName", app.name}, {"art", art}});
+}
+
+// Options moonlight only reads from its own settings file.
+void MoonlightLibrary::applyMoonlightSettings()
+{
+    if (m_demo || !m_prefs)
+        return;
+    QSettings s(m_confPath, QSettings::IniFormat);
+    s.setValue(QStringLiteral("gamepadmouse"), m_prefs->gamepadMouse());
+}
+
+QString MoonlightLibrary::continueRecent()
+{
+    if (!m_prefs || m_life->state() != LifecycleController::State::Launcher)
+        return QStringLiteral("open");
+    const QVariantMap r = m_prefs->recent().value(m_appId).toMap();
+    const QString uuid = r.value("host").toString();
+    const int gameId = r.value("gameId").toInt();
+    const HostState *h = state(uuid);
+    if (!h || gameId == 0 || h->state != QLatin1String("online"))
+        return QStringLiteral("open");
+    if (m_selected != uuid)
+        selectHost(uuid);
+    for (const Moonlight::App &a : h->apps)
+        if (a.id == gameId) {
+            if (h->currentGame != 0 && h->currentGame != gameId)
+                return QStringLiteral("open");
+            launch(*h, a);
+            return {};
+        }
+    return QStringLiteral("open");
+}
+
+void MoonlightLibrary::reconnect()
+{
+    const QVariantMap s = m_life->session();
+    if (s.value("host").toString().isEmpty() || m_life->state() != LifecycleController::State::Running)
+        return;
+    m_reconnect = s;
+    m_life->home();
+}
+
+void MoonlightLibrary::switchTo(int appId)
+{
+    const QVariantMap s = m_life->session();
+    if (s.value("host").toString().isEmpty() || m_life->state() != LifecycleController::State::Running)
+        return;
+    m_switchApp = appId;
+    stopPlaying();
 }
 
 QString MoonlightLibrary::play(int appId)
@@ -609,6 +698,14 @@ void MoonlightLibrary::quitAndPlay(int appId)
 
 void MoonlightLibrary::quitOnHost(const QString &uuid, std::function<void(bool)> done)
 {
+    if (m_demo) {
+        if (HostState *d = state(uuid)) {
+            d->currentGame = 0;
+            Q_EMIT appsChanged();
+        }
+        done(true);
+        return;
+    }
     HostState *h = state(uuid);
     if (!h || !m_identity.valid()) {
         if (!m_identity.valid())
@@ -991,6 +1088,8 @@ void MoonlightLibrary::demoShow(const QString &view)
         m_main = "demo-gaming";
         m_selected = "demo-gaming";
     }
+    if (!m_hosts.isEmpty())
+        m_hosts.first().state = view == QLatin1String("moonlight-asleep") ? QStringLiteral("offline") : QStringLiteral("online");
     if (view == QLatin1String("moonlight-pair"))
         setPairing({{"address", "192.168.1.60"}, {"name", "Office PC"}, {"pin", "4821"}, {"state", "waiting"}, {"error", ""}});
     Q_EMIT hostsChanged();

@@ -6,7 +6,7 @@
   # apps; a stream runs `moonlight stream <host> <app>`.
   moonlight = { pkgs, package ? pkgs.moonlight-qt }: {
     id = "moonlight";
-    label = "Moonlight";
+    label = "Game streaming";
     description = "Stream games from the PC";
     icon = "builtin:stream";
     type = "moonlight";
@@ -24,7 +24,8 @@
   waydroid = { pkgs, package ? pkgs.waydroid, id ? "android-tv", label ? "Android TV" }: {
     inherit id label;
     description = "Apps and streaming services";
-    icon = "builtin:tv";
+    icon = "builtin:android-tv";
+    backdrop = "builtin:living-room";
     command = [ "${package}/bin/waydroid" "show-full-ui" ];
     systemUnits = [ "waydroid-container.service" ];
     stopCommand = [ "${package}/bin/waydroid" "session" "stop" ];
@@ -35,5 +36,33 @@
     # Android may recreate its surface while booting; track the session instead.
     exitWhen.windowClosed = false;
     timeouts = { start = 90; stop = 30; };
+  };
+
+  # Dolphin (Wii / GameCube) as a game library: the tile shows the games in
+  # `directories` as box art (a picture next to a game with the same name),
+  # four player slots, and six save state slots in the in-app menu, which
+  # press Dolphin's own save / load keys (Shift+F1…F6 / F1…F6) through wtype.
+  dolphin = { pkgs, package ? pkgs.dolphin-emu, directories, id ? "wii", label ? "Nintendo Wii",
+              extensions ? [ "iso" "rvz" "wbfs" "gcm" "gcz" "ciso" "wia" ], extraArguments ? [ ] }: {
+    inherit id label;
+    description = "Wii and GameCube games";
+    icon = "builtin:wii";
+    type = "library";
+    command = [ "${package}/bin/dolphin-emu" ] ++ extraArguments;
+    library = {
+      inherit directories extensions;
+      arguments = [ "--batch" "--exec" "{file}" ];
+    };
+    players = 4;
+    playersLabel = "Wii Remotes";
+    saveStates = {
+      slots = 6;
+      save = [ "${pkgs.wtype}/bin/wtype" "-M" "shift" "-k" "F{slot}" "-m" "shift" ];
+      load = [ "${pkgs.wtype}/bin/wtype" "-k" "F{slot}" ];
+    };
+    # Dolphin is X11-only: it runs under Xwayland, and its windows come and go.
+    ready.window.any = true;
+    exitWhen.windowClosed = false;
+    timeouts = { start = 30; stop = 15; };
   };
 }

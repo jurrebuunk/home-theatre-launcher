@@ -6,6 +6,7 @@
 
 class Config;
 class LifecycleController;
+class Prefs;
 
 // Game libraries: apps of type "library" (e.g. an emulator) list the game
 // files in their folders as cards, and a card starts the app with that game
@@ -16,7 +17,8 @@ class GameLibrary : public QObject
     Q_OBJECT
 
 public:
-    GameLibrary(const Config *config, LifecycleController *life, QObject *parent = nullptr);
+    GameLibrary(const Config *config, LifecycleController *life, bool demo = false, QObject *parent = nullptr);
+    void setPrefs(Prefs *prefs) { m_prefs = prefs; }
 
     // [{name, path, art}] sorted by name; rescanned on every call.
     Q_INVOKABLE QVariantList games(const QString &appId) const;
@@ -31,4 +33,6 @@ public:
 private:
     const Config *m_config;
     LifecycleController *m_life;
+    bool m_demo = false;
+    Prefs *m_prefs = nullptr;
 };

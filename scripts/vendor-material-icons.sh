@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copies the Material Symbols (Sharp, weight 300) used by the launcher into
+# Copies the Material Symbols (Rounded, weight 300) used by the launcher into
 # launcher/assets. Internal names stay stable; only this table maps them.
 # Usage: scripts/vendor-material-icons.sh [version]
 set -euo pipefail
@@ -8,7 +8,7 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 curl -fsSL "https://registry.npmjs.org/@material-symbols/svg-300/-/svg-300-${version}.tgz" | tar xz -C "$tmp"
-src="$tmp/package/sharp"
+src="$tmp/package/rounded"
 
 declare -A ui=(
   [bluetooth]=bluetooth [bluetooth-off]=bluetooth_disabled
@@ -30,9 +30,13 @@ declare -A ui=(
   [battery-high]=battery_horiz_075 [battery-mid]=battery_horiz_050 [battery-low]=battery_horiz_000
   [star]=star [star-filled]=star-fill [moon]=bedtime [stop]=stop [monitor]=desktop_windows
   [chevron-down]=keyboard_arrow_down
+  [save]=save [history]=history [stats]=bar_chart [swap]=swap_horiz [rumble]=mobile_vibrate
+  [sync]=sync [hosts]=dns [players]=group [wii-remote]=settings_remote [logout]=logout
+  [checklist]=checklist [schedule]=schedule [sound]=volume_up
 )
 declare -A apps=(
   [stream]=smart_display [tv]=tv [android]=android [gamepad]=stadia_controller
+  [wii]=settings_remote [android-tv]=live_tv
   [desktop]=desktop_windows [cast]=cast [music]=music_note [movie]=movie [web]=public
 )
 

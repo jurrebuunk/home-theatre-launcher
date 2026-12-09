@@ -8,15 +8,15 @@ Item {
     signal toggled()
 
     activeFocusOnTab: true
-    implicitWidth: row.implicitWidth + Theme.px(24)
+    implicitWidth: row.implicitWidth + Theme.px(48)
     implicitHeight: Theme.px(56)
     width: implicitWidth
     height: implicitHeight
 
-    readonly property color fg: activeFocus ? Theme.background : Theme.text
+    readonly property color fg: activeFocus ? Theme.onFocus : Theme.heading
 
-    Rectangle { anchors.fill: parent; color: root.activeFocus ? Theme.accent : "transparent" }
-    FocusFrame {}
+    Rectangle { anchors.fill: parent; radius: height / 2; color: root.activeFocus ? Theme.focusFill : Theme.raised }
+    FocusFrame { cornerRadius: root.height / 2 }
     Row {
         id: row
         anchors.centerIn: parent
@@ -25,22 +25,23 @@ Item {
             width: Theme.px(36)
             height: width
             anchors.verticalCenter: parent.verticalCenter
-            color: "transparent"
-            border.color: root.activeFocus ? Theme.background : Theme.text
-            border.width: Theme.borderWidth
+            radius: Theme.px(8)
+            color: root.checked ? (root.activeFocus ? Theme.bg : Theme.accent) : "transparent"
+            border.color: root.activeFocus ? Theme.bg : Theme.muted
+            border.width: root.checked ? 0 : Theme.line(2)
             Icon {
                 anchors.centerIn: parent
                 visible: root.checked
                 name: "check"
                 size: Theme.px(28)
-                tint: root.fg
+                tint: root.activeFocus ? Theme.heading : Theme.bg
             }
         }
         Icon {
             visible: root.iconName !== ""
             name: root.iconName
             size: Theme.px(28)
-            tint: root.activeFocus ? Theme.background : Theme.muted
+            tint: root.activeFocus ? Theme.onFocus : Theme.accent
             anchors.verticalCenter: parent.verticalCenter
         }
         Label {

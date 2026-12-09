@@ -17,14 +17,17 @@ private Q_SLOTS:
     {
         Config c;
         QVERIFY(c.valid());
-        QCOMPARE(c.colors().value("background").toString(), QStringLiteral("#1b1818"));
-        QCOMPARE(c.layout().value("columns").toInt(), 4);
+        QCOMPARE(c.colors().value("bg").toString(), QStringLiteral("#1b1818"));
+        QCOMPARE(c.colors().value("heading").toString(), QStringLiteral("#ece9e9"));
+        QCOMPARE(c.layout().value("focus").toMap().value("scale").toDouble(), 1.08);
+        QCOMPARE(c.layout().value("radius").toMap().value("sheet").toInt(), 28);
+        QCOMPARE(c.layout().value("backdrop").toMap().value("follow").toString(), QStringLiteral("focus"));
+        QCOMPARE(c.fonts().value("ui").toString(), QStringLiteral("Geist"));
         QVERIFY(c.selectKeys().contains(Qt::Key_Return));
         QVERIFY(c.backKeys().contains(Qt::Key_Escape));
         const QVariantMap bg = c.layout().value("background").toMap();
         QCOMPARE(bg.value("type").toString(), QStringLiteral("color"));
-        QCOMPARE(bg.value("panels").toMap().value("blur").toInt(), -1);
-        QCOMPARE(c.layout().value("moonlight").toMap().value("cardHeight").toInt(), 480);
+        QCOMPARE(c.layout().value("boxArt").toMap().value("height").toInt(), 267);
     }
 
     void customDevice()
@@ -43,19 +46,32 @@ private Q_SLOTS:
     {
         Config c;
         QVERIFY2(c.loadJson(wrap({}, R"("appearance":{"background":{"type":"image","image":"/srv/wall.jpg",
-            "dim":0.3,"blur":24,"panels":{"dim":0.6}},"moonlight":{"cardHeight":520,
-            "boxArtBackground":{"enable":true,"blur":32}}},
+            "dim":0.3,"blur":24},"backdrop":{"scrim":0.6,"blur":8}},
             "behavior":{"idle":{"background":{"blur":12}}})")),
                  qPrintable(c.errors().join('\n')));
         const QVariantMap bg = c.layout().value("background").toMap();
         QCOMPARE(bg.value("blur").toInt(), 24);
-        QCOMPARE(bg.value("panels").toMap().value("dim").toDouble(), 0.6);
-        QCOMPARE(bg.value("panels").toMap().value("blur").toInt(), -1); // as home
         QCOMPARE(bg.value("fill").toString(), QStringLiteral("cover"));
-        const QVariantMap art = c.layout().value("moonlight").toMap().value("boxArtBackground").toMap();
-        QVERIFY(art.value("enable").toBool());
-        QCOMPARE(art.value("dim").toDouble(), 0.6);
+        const QVariantMap backdrop = c.layout().value("backdrop").toMap();
+        QCOMPARE(backdrop.value("scrim").toDouble(), 0.6);
+        QCOMPARE(backdrop.value("follow").toString(), QStringLiteral("focus")); // default kept
         QCOMPARE(c.idle().value("background").toMap().value("blur").toInt(), 12);
+    }
+
+    void newAppFields()
+    {
+        Config c;
+        QVERIFY2(c.loadJson(wrap(R"({"id":"wii","label":"Nintendo Wii","command":["/bin/dolphin"],
+            "type":"library","library":{"directories":["/g"],"extensions":["rvz"],"arguments":["{file}"]},
+            "backdrop":"/srv/wii.jpg","meta":"WII","players":4,"playersLabel":"Wii Remotes",
+            "saveStates":{"slots":6,"save":["/bin/wtype","{slot}"],"load":["/bin/wtype","{slot}"]}})")),
+                 qPrintable(c.errors().join('\n')));
+        const AppSpec &a = c.apps().first();
+        QCOMPARE(a.saveSlots, 6);
+        QCOMPARE(a.players, 4);
+        QCOMPARE(a.playersLabel, QStringLiteral("Wii Remotes"));
+        QCOMPARE(a.backdrop, QStringLiteral("/srv/wii.jpg"));
+        QCOMPARE(a.toVariant().value("saveSlots").toInt(), 6);
     }
 
     void fullApp()
@@ -82,9 +98,9 @@ private Q_SLOTS:
         Config c;
         QVERIFY(c.loadJson(wrap({}, R"("appearance":{"colors":{"accent":"#112233"},"tile":{"width":300},"uiScale":1.25})")));
         QCOMPARE(c.colors().value("accent").toString(), QStringLiteral("#112233"));
-        QCOMPARE(c.colors().value("focus").toString(), QStringLiteral("#a5bbc2"));
+        QCOMPARE(c.colors().value("focusRing").toString(), QStringLiteral("#ece9e9"));
         QCOMPARE(c.layout().value("tile").toMap().value("width").toInt(), 300);
-        QCOMPARE(c.layout().value("tile").toMap().value("height").toInt(), 360);
+        QCOMPARE(c.layout().value("tile").toMap().value("height").toInt(), 225);
         QCOMPARE(c.layout().value("uiScale").toDouble(), 1.25);
     }
 
@@ -100,7 +116,9 @@ private Q_SLOTS:
         QTest::newRow("timeout") << wrap(R"({"id":"a","label":"A","command":["/x"],"timeouts":{"start":0}})") << "timeouts";
         QTest::newRow("colour") << wrap({}, R"("appearance":{"colors":{"accent":"blue"}})") << "colour";
         QTest::newRow("tile") << wrap({}, R"("appearance":{"tile":{"width":0}})") << "tile.width";
-        QTest::newRow("columns") << wrap({}, R"("appearance":{"columns":0})") << "columns";
+        QTest::newRow("focus scale") << wrap({}, R"("appearance":{"focus":{"scale":2}})") << "focus.scale";
+        QTest::newRow("backdrop follow") << wrap({}, R"("appearance":{"backdrop":{"follow":"random"}})") << "backdrop.follow";
+        QTest::newRow("scrim") << wrap({}, R"("appearance":{"scrim":{"dialog":2}})") << "scrim.dialog";
         QTest::newRow("key") << wrap({}, R"("behavior":{"input":{"keys":{"select":["Nope"]}}})") << "unknown key";
         QTest::newRow("icon") << wrap(R"({"id":"a","label":"A","command":["/x"],"icon":"rel.svg"})") << "icon";
         QTest::newRow("idle type") << wrap({}, R"("behavior":{"idle":{"background":{"type":"gif"}}})") << "background.type";
@@ -113,9 +131,8 @@ private Q_SLOTS:
         QTest::newRow("menu type") << wrap({}, R"("appearance":{"background":{"type":"gif"}})") << "appearance.background.type";
         QTest::newRow("menu image") << wrap({}, R"("appearance":{"background":{"type":"image"}})") << "appearance.background.image";
         QTest::newRow("menu blur") << wrap({}, R"("appearance":{"background":{"blur":-1}})") << "appearance.background.blur";
-        QTest::newRow("panel dim") << wrap({}, R"("appearance":{"background":{"panels":{"dim":3}}})") << "panels";
-        QTest::newRow("card height") << wrap({}, R"("appearance":{"moonlight":{"cardHeight":20}})") << "cardHeight";
-        QTest::newRow("box art dim") << wrap({}, R"("appearance":{"moonlight":{"boxArtBackground":{"dim":2}}})") << "boxArtBackground.dim";
+        QTest::newRow("box art") << wrap({}, R"("appearance":{"boxArt":{"height":0}})") << "boxArt.height";
+        QTest::newRow("save slots") << wrap(R"({"id":"a","label":"A","command":["/x"],"saveStates":{"slots":3}})") << "save and load commands";
         QTest::newRow("overlay dim") << wrap({}, R"("behavior":{"overlay":{"dim":1.5}})") << "overlay.dim";
         QTest::newRow("device id") << wrap({}, R"("behavior":{"input":{"devices":[{"id":"xbox","vendor":"1915"}]}})") << "built in";
         QTest::newRow("device match") << wrap({}, R"("behavior":{"input":{"devices":[{"id":"r"}]}})") << "match on vendor";

@@ -5,7 +5,7 @@ Image {
     property string name
     property string appPath
     property bool isApp: false
-    property color tint: Theme.text
+    property color tint: Theme.heading
     property int size: Theme.px(32)
 
     width: size

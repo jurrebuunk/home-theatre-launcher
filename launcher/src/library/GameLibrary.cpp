@@ -2,6 +2,7 @@
 
 #include "Config.h"
 #include "lifecycle/LifecycleController.h"
+#include "state/Prefs.h"
 
 #include <QDirIterator>
 #include <QFileInfo>
@@ -11,10 +12,11 @@
 
 #include <algorithm>
 
-GameLibrary::GameLibrary(const Config *config, LifecycleController *life, QObject *parent)
+GameLibrary::GameLibrary(const Config *config, LifecycleController *life, bool demo, QObject *parent)
     : QObject(parent)
     , m_config(config)
     , m_life(life)
+    , m_demo(demo)
 {
 }
 
@@ -67,6 +69,16 @@ QVariantList GameLibrary::scan(const QStringList &directories, const QStringList
 
 QVariantList GameLibrary::games(const QString &appId) const
 {
+    if (m_demo) {
+        QVariantList out;
+        for (const char *name : {"Harbor Kart", "Lantern Bowl", "Sky Garden", "Pebble Party", "Tin Knight", "Meadow Tennis"}) {
+            const QString n = QString::fromLatin1(name);
+            const QString slug = n.toLower().replace(QLatin1Char(' '), QLatin1Char('-'));
+            out << QVariantMap{{"name", n}, {"path", QStringLiteral("/demo/Wii/%1.rvz").arg(n)},
+                               {"art", QStringLiteral("image://icon/background/boxart-%1").arg(slug)}};
+        }
+        return out;
+    }
     const AppSpec *app = m_config->app(appId);
     if (!app || app->type != QLatin1String("library"))
         return {};
@@ -76,8 +88,14 @@ QVariantList GameLibrary::games(const QString &appId) const
 void GameLibrary::play(const QString &appId, const QString &path)
 {
     const AppSpec *app = m_config->app(appId);
-    if (!app || app->type != QLatin1String("library") || !QFileInfo::exists(path))
+    if (!app || app->type != QLatin1String("library") || (!m_demo && !QFileInfo::exists(path)))
         return;
+    QString art;
+    for (const QVariant &g : games(appId))
+        if (g.toMap().value("path").toString() == path)
+            art = g.toMap().value("art").toString();
+    if (m_prefs)
+        m_prefs->setRecent(appId, {{"title", titleFor(path)}, {"art", art}, {"file", path}});
     m_life->launchSession(appId, argumentsFor(app->libraryArguments, path),
-                          QVariantMap{{"appName", titleFor(path)}, {"file", path}});
+                          QVariantMap{{"appName", titleFor(path)}, {"file", path}, {"art", art}});
 }

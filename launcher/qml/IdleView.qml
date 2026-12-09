@@ -22,26 +22,28 @@ Item {
         visible: Cfg.idle.showStatus
         anchors.top: parent.top
         anchors.right: parent.right
-        anchors.topMargin: Theme.px(Theme.layout.safeMarginVertical) + Theme.px(20)
-        anchors.rightMargin: Theme.px(Theme.layout.safeMargin)
+        anchors.topMargin: Theme.safeY
+        anchors.rightMargin: Theme.safeX
+        opacity: 0.85
     }
 
     Column {
         anchors.left: parent.left
         anchors.bottom: parent.bottom
-        anchors.leftMargin: Theme.px(Theme.layout.safeMargin)
-        anchors.bottomMargin: Theme.px(Theme.layout.safeMarginVertical) + Theme.px(40)
-        spacing: -Theme.px(28)
+        anchors.leftMargin: Theme.safeX
+        anchors.bottomMargin: Theme.px(80)
+        spacing: Theme.px(10)
         Label {
             role: "idleClock"
+            lineHeight: 0.9
             text: Clock.text
-            color: Qt.lighter(Theme.text, 1.17)
         }
         Label {
             role: "idleDate"
+            font.weight: Font.DemiBold
+            font.letterSpacing: -0.02 * roleSize
             text: Clock.dateText
-            color: Qt.lighter(Theme.text, 1.09)
-            leftPadding: Theme.px(8)
+            leftPadding: Theme.px(14)
         }
     }
 

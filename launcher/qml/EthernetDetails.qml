@@ -65,32 +65,30 @@ FocusScope {
         signal activated()
         activeFocusOnTab: editableField
         width: parent ? parent.width : 0
-        height: Theme.px(92)
-        Label {
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            role: "supporting"
-            color: Theme.muted
-            text: field.label
-        }
+        height: Theme.px(editableField ? 80 : 56)
         Rectangle {
             visible: field.editableField
-            x: Theme.px(190)
+            anchors.fill: parent
+            radius: Theme.radiusCard
+            color: field.activeFocus ? Theme.focusFill : Theme.raised
+        }
+        FocusFrame { shown: field.activeFocus }
+        Label {
+            x: field.editableField ? Theme.px(26) : 0
             anchors.verticalCenter: parent.verticalCenter
-            width: Theme.px(560)
-            height: Theme.px(72)
-            color: field.activeFocus ? Theme.accent : Theme.surface
-            border.color: Theme.border
-            border.width: field.activeFocus ? 0 : Theme.borderWidth
-            FocusFrame { shown: field.activeFocus }
+            role: "body"
+            font.pixelSize: Theme.px(24)
+            color: field.activeFocus ? Theme.onFocus : Theme.muted
+            text: field.label
         }
         Label {
-            x: Theme.px(field.editableField ? 214 : 210)
+            x: Theme.px(210)
+            width: parent.width - x - Theme.px(26)
             anchors.verticalCenter: parent.verticalCenter
             role: "value"
-            font.pixelSize: Theme.px(30)
+            font.pixelSize: Theme.px(26)
             text: field.value || "—"
-            color: field.activeFocus ? Theme.background : field.value ? Theme.text : Theme.faint
+            color: field.activeFocus ? Theme.onFocus : field.value ? Theme.heading : Theme.faint
         }
         Keys.onPressed: (event) => {
             if (field.editableField && Theme.isSelect(event.key)) {
@@ -104,27 +102,34 @@ FocusScope {
             onClicked: { field.forceActiveFocus(); field.activated() }
         }
     }
+    component Fact: Column {
+        property string label
+        property string value
+        property color tone: Theme.heading
+        spacing: Theme.px(6)
+        Label { role: "value"; font.pixelSize: Theme.px(18); font.letterSpacing: Theme.px(18) * 0.1; color: Theme.muted; text: parent.label }
+        Label { role: "value"; font.pixelSize: Theme.px(24); color: parent.tone; text: parent.value || "—" }
+    }
 
     Column {
         width: parent.width
-        spacing: Theme.px(36)
+        spacing: Theme.px(24)
 
         Row {
-            spacing: Theme.px(28)
-            height: Theme.px(56)
-            Icon { visible: !!root.details.speed; name: "link"; size: Theme.px(32); tint: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
-            Label { visible: !!root.details.speed; role: "value"; font.pixelSize: Theme.px(30); text: root.details.speed || ""; anchors.verticalCenter: parent.verticalCenter }
-            Separator { visible: !!root.details.speed; vertical: true; height: Theme.px(40); anchors.verticalCenter: parent.verticalCenter }
-            Icon {
-                name: "globe"; size: Theme.px(32); anchors.verticalCenter: parent.verticalCenter
-                tint: root.onlineText === "online" || root.onlineText === "connected" ? Theme.accent : Theme.warning
+            spacing: Theme.px(56)
+            Fact { visible: !!root.details.speed; label: "LINK"; value: root.details.speed || "" }
+            Fact {
+                label: "INTERNET"; value: root.onlineText
+                tone: root.onlineText === "online" || root.onlineText === "connected" ? Theme.heading : Theme.warning
             }
-            Label { role: "value"; font.pixelSize: Theme.px(30); text: root.onlineText; anchors.verticalCenter: parent.verticalCenter }
+            Fact { visible: !!root.details.mac; label: "MAC"; value: root.details.mac || "" }
         }
+        Label { role: "body"; font.pixelSize: Theme.px(22); color: Theme.muted; text: "Address" }
 
         Segmented {
             id: methods
             visible: root.editable
+            mono: true
             options: [{ value: "auto", text: "Automatic" }, { value: "manual", text: "Manual" }]
             current: root.editing ? "manual" : (root.details.method || "auto")
             onChosen: (value) => root.choose(value)
@@ -136,16 +141,15 @@ FocusScope {
         }
         Label {
             visible: !root.editable
-            role: "supporting"
+            role: "body"
             color: Theme.faint
             text: Nm.managed ? "This connection is managed outside the launcher"
                              : "Addresses are configured by the system"
         }
 
-        Separator { width: Math.min(parent.width, Theme.px(1040)) }
-
         Column {
-            width: Math.min(parent.width, Theme.px(1040))
+            width: parent.width
+            spacing: Theme.px(10)
             Field {
                 id: addressField
                 label: "Address"; key: "address"
@@ -187,7 +191,7 @@ FocusScope {
             }
             FlatButton {
                 id: cancelButton
-                text: "Cancel"; iconName: "x"
+                text: "Cancel"
                 onActivated: { root.editing = false; root.error = ""; Qt.callLater(root.focusDefault) }
                 KeyNavigation.up: dnsField
                 KeyNavigation.left: applyButton
@@ -196,8 +200,8 @@ FocusScope {
 
         Label {
             visible: root.error !== "" || Nm.lastError !== ""
-            role: "supporting"
-            color: Theme.error
+            role: "body"
+            color: Theme.danger
             text: root.error || Nm.lastError
         }
     }

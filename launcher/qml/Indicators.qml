@@ -1,6 +1,6 @@
 import QtQuick
 
-// Notifications (top-centre, max 3) and the volume indicator (bottom-centre).
+// Notifications (top-right, max 3) and the volume indicator (bottom-centre).
 // Purely informative: no dimming, no input. Notifications swoosh in from the
 // top edge and pop out; the volume indicator pops in and out.
 Item {
@@ -39,8 +39,9 @@ Item {
     ListView {
         id: list
         anchors.top: parent.top
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.topMargin: Theme.px(Theme.layout.safeMarginVertical)
+        anchors.right: parent.right
+        anchors.topMargin: Theme.safeY
+        anchors.rightMargin: Theme.safeX
         width: Theme.px(600)
         height: parent.height / 2
         interactive: false
@@ -72,13 +73,14 @@ Item {
             id: card
             required property string json
             readonly property var n: JSON.parse(json)
-            readonly property color toneColor: n.tone === "critical" ? Theme.error
+            readonly property color toneColor: n.tone === "critical" ? Theme.danger
                                              : n.tone === "warning" ? Theme.warning : Theme.accent
             width: Theme.px(600)
-            height: Theme.px(104)
-            color: Theme.surface
-            border.color: n.tone === "critical" ? Theme.error : Theme.border
-            border.width: Theme.borderWidth
+            height: Theme.px(96)
+            radius: Theme.radiusCard
+            color: Theme.sheet
+            border.color: n.tone === "critical" ? Theme.danger : "transparent"
+            border.width: n.tone === "critical" ? Theme.line(2) : 0
 
             Row {
                 id: lead
@@ -110,7 +112,7 @@ Item {
                 anchors.right: trail.left
                 anchors.rightMargin: Theme.px(20)
                 anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: Theme.px(30)
+                font.pixelSize: Theme.px(26)
                 text: card.n.title
             }
             Row {
@@ -122,7 +124,7 @@ Item {
                 BatteryValue {
                     anchors.verticalCenter: parent.verticalCenter
                     percent: card.n.value
-                    tint: card.n.tone === "normal" ? Theme.muted : card.toneColor
+                    tint: card.n.tone === "normal" ? Theme.heading : card.toneColor
                 }
                 Icon {
                     visible: !!card.n.trailing
@@ -140,12 +142,11 @@ Item {
         id: volume
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: Theme.px(Theme.layout.safeMarginVertical + 40)
+        anchors.bottomMargin: Theme.px(80)
         width: Theme.px(640)
-        height: Theme.px(96)
-        color: Theme.surface
-        border.color: Theme.border
-        border.width: Theme.borderWidth
+        height: Theme.px(88)
+        radius: height / 2
+        color: Theme.sheet
         // Pop in (overshoot) and out (shrink), no sliding.
         readonly property bool shown: Notes.volumeShown
         opacity: shown ? 1 : 0
@@ -166,7 +167,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             name: Sound.muted ? "volume-off" : "volume"
             size: Theme.px(36)
-            tint: Theme.text
+            tint: Theme.heading
         }
         Rectangle {
             anchors.left: volIcon.right
@@ -174,10 +175,12 @@ Item {
             anchors.right: volValue.left
             anchors.rightMargin: Theme.px(40)
             anchors.verticalCenter: parent.verticalCenter
-            height: Math.max(3, Theme.px(8))
-            color: Theme.surfaceAlt
+            height: Theme.px(10)
+            radius: height / 2
+            color: Theme.lineColor
             Rectangle {
                 height: parent.height
+                radius: height / 2
                 width: Sound.muted ? 0 : parent.width * Math.min(1, Sound.volume / Math.max(1, Sound.maxVolume))
                 color: Theme.accent
                 Behavior on width { NumberAnimation { duration: Theme.transitionMs } }

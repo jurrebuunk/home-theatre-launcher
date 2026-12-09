@@ -12,6 +12,7 @@
 
 class Config;
 class LifecycleController;
+class Prefs;
 class QNetworkAccessManager;
 class QNetworkReply;
 class QProcess;
@@ -66,6 +67,14 @@ public:
     Q_INVOKABLE void stopPlaying();
     Q_INVOKABLE void clearMessage();
 
+    // Home "Continue": plays the app last streamed (Prefs.recent); "open"
+    // when its host is not ready, so the library should open instead.
+    Q_INVOKABLE QString continueRecent();
+    // In-app menu: restart the stream (new stream settings apply), or quit
+    // the game on the host and start another of its apps.
+    Q_INVOKABLE void reconnect();
+    Q_INVOKABLE void switchTo(int appId);
+    void setPrefs(Prefs *prefs) { m_prefs = prefs; }
     // Control API
     QString streamByName(const QString &host, const QString &app);
 
@@ -162,4 +171,8 @@ private:
     // Quit after the stream closed (Stop playing)
     QString m_quitHost;
     QString m_quitApp;
+    int m_switchApp = 0;          // start this app on m_quitHost once the old one quit
+    QVariantMap m_reconnect;      // session to start again once back at the launcher
+    Prefs *m_prefs = nullptr;
+    void applyMoonlightSettings();
 };

@@ -23,9 +23,8 @@ Rectangle {
         Rectangle {
             width: parent.width
             height: errors.implicitHeight + Theme.px(48)
-            color: Theme.surface
-            border.color: Theme.border
-            border.width: Theme.borderWidth
+            radius: Theme.radiusCard
+            color: Theme.raised
             Label {
                 id: errors
                 anchors.fill: parent

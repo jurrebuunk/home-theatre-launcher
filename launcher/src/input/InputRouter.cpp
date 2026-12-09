@@ -1,5 +1,7 @@
 #include "InputRouter.h"
 
+#include <QMap>
+
 #include "Config.h"
 
 #include <QDateTime>
@@ -50,6 +52,7 @@ InputRouter::InputRouter(const Config *config, QObject *parent)
     m_gamepadHome = keyCodes(input.value("gamepadHomeCodes").toStringList());
     m_keyboardHome = keyCodes(input.value("keyboardHomeCodes").toStringList());
     m_confirmSouth = input.value("confirmButton").toString() != QLatin1String("east");
+    m_configSouth = m_confirmSouth;
     m_deadzone = input.value("stickDeadzone").toDouble();
     m_defaultGlyphs = input.value("defaultGlyphs").toString();
     m_lastDevice = m_defaultGlyphs;
@@ -276,6 +279,25 @@ void InputRouter::openDevice(const QString &path)
         return;
     }
     const QString name = QString::fromUtf8(libevdev_get_name(dev));
+    d->name = name;
+    if (d->kind == Kind::Gamepad) {
+        // One player per physical controller: extra nodes of the same device share it.
+        int player = 0;
+        QSet<int> taken;
+        for (const Device *o : std::as_const(m_devices)) {
+            if (o->player == 0)
+                continue;
+            if (!d->uniq.isEmpty() && o->uniq == d->uniq)
+                player = o->player;
+            taken.insert(o->player);
+        }
+        if (player == 0) {
+            player = 1;
+            while (taken.contains(player))
+                ++player;
+        }
+        d->player = player;
+    }
     d->glyphs = d->kind == Kind::Gamepad && isWiiRemote(name) ? QStringLiteral("wii")
         : d->kind == Kind::Gamepad       ? glyphsForVendor(libevdev_get_id_vendor(dev), m_defaultGlyphs)
         : d->kind == Kind::Keyboard      ? QStringLiteral("keyboard")
@@ -289,6 +311,36 @@ void InputRouter::openDevice(const QString &path)
     connect(d->notifier, &QSocketNotifier::activated, this, [this, path] { readDevice(path); });
     m_devices.insert(path, d);
     qCInfo(lcInput) << "input device" << path << libevdev_get_name(dev) << "as" << d->glyphs;
+    if (d->player > 0)
+        Q_EMIT controllersChanged();
+}
+
+QVariantList InputRouter::controllers() const
+{
+    if (!m_demoControllers.isEmpty())
+        return m_demoControllers;
+    QMap<int, QVariantMap> byPlayer;
+    for (const Device *d : std::as_const(m_devices)) {
+        if (d->player == 0 || byPlayer.contains(d->player))
+            continue;
+        byPlayer.insert(d->player, {{"player", d->player}, {"name", d->name}, {"glyphs", d->glyphs},
+                                    {"address", d->uniq}, {"wiiRemote", isWiiRemote(d->name)}});
+    }
+    QVariantList out;
+    for (const QVariantMap &m : std::as_const(byPlayer))
+        out << m;
+    return out;
+}
+
+void InputRouter::setDemoControllers(const QVariantList &controllers)
+{
+    m_demoControllers = controllers;
+    Q_EMIT controllersChanged();
+}
+
+void InputRouter::setSwapButtons(bool swap)
+{
+    m_confirmSouth = swap ? !m_configSouth : m_configSouth;
 }
 
 void InputRouter::closeDevice(const QString &path)
@@ -296,6 +348,8 @@ void InputRouter::closeDevice(const QString &path)
     Device *d = m_devices.take(path);
     if (!d)
         return;
+    if (d->player > 0)
+        QTimer::singleShot(0, this, &InputRouter::controllersChanged);
     delete d->notifier;
     if (d->dev)
         libevdev_free(d->dev);

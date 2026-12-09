@@ -19,6 +19,13 @@
 Q_LOGGING_CATEGORY(lcNetCfg, "htl.network.settings")
 
 namespace {
+
+QString macAddress(const QString &iface)
+{
+    QFile f(QStringLiteral("/sys/class/net/%1/address").arg(iface));
+    return f.open(QIODevice::ReadOnly) ? QString::fromLatin1(f.readAll()).trimmed() : QString();
+}
+
 const QString kNm = QStringLiteral("org.freedesktop.NetworkManager");
 const QString kNmPath = QStringLiteral("/org/freedesktop/NetworkManager");
 const QString kDevice = QStringLiteral("org.freedesktop.NetworkManager.Device");
@@ -159,6 +166,7 @@ QVariantMap NetworkSettings::details() const
         {"name", i->name}, {"kind", i->kind}, {"carrier", i->carrier}, {"speed", speedText(i->speed)},
         {"state", i->state}, {"address", i->address}, {"gateway", i->gateway}, {"dns", i->dns.join(QStringLiteral(", "))},
         {"method", i->method}, {"editable", i->editable && m_managed}, {"ssid", ssid},
+        {"mac", macAddress(i->name)},
     };
 }
 
