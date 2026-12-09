@@ -136,6 +136,7 @@ qt_add_qml_module(home-theatre-launcher
         qml/Backdrop.qml
         qml/Sheet.qml
         qml/QuickTile.qml
+        qml/DropShadow.qml
         qml/LibraryHeader.qml
         qml/GameRow.qml
         qml/ShaderlessRoundedImage.qml

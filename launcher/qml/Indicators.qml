@@ -5,6 +5,8 @@ import QtQuick
 // top edge and pop out; the volume indicator pops in and out.
 Item {
     id: root
+    // Shadows need the GPU renderer (the software one has no shader effects).
+    readonly property bool canShade: GraphicsInfo.api !== GraphicsInfo.Software
 
     // Notes.items is replaced as a whole; mirror it into a ListModel by id so
     // the list can animate each card in and out.
@@ -79,8 +81,11 @@ Item {
             height: Theme.px(96)
             radius: Theme.radiusCard
             color: Theme.sheet
-            border.color: n.tone === "critical" ? Theme.danger : "transparent"
-            border.width: n.tone === "critical" ? Theme.line(2) : 0
+            // An outline plus a shadow: the card stays distinct over a sheet.
+            border.color: n.tone === "critical" ? Theme.danger : Theme.lineColor
+            border.width: n.tone === "critical" ? Theme.line(2) : Theme.line(1)
+            layer.enabled: root.canShade
+            layer.effect: DropShadow {}
 
             Row {
                 id: lead
@@ -147,6 +152,10 @@ Item {
         height: Theme.px(88)
         radius: height / 2
         color: Theme.sheet
+        border.color: Theme.lineColor
+        border.width: Theme.line(1)
+        layer.enabled: root.canShade && visible
+        layer.effect: DropShadow {}
         // Pop in (overshoot) and out (shrink), no sliding.
         readonly property bool shown: Notes.volumeShown
         opacity: shown ? 1 : 0

@@ -37,6 +37,8 @@ Window {
     function openPanel(name) {
         if (Life.state !== "launcher" || !Cfg.valid)
             return
+        panelOut.stop()
+        panelLoader.fade = 1
         panel = name
     }
     function openBluetooth() { openPanel("bluetooth") }
@@ -57,9 +59,21 @@ Window {
         returnIndex = index
         openPanel("library")
     }
+    // Menus shrink back into the right edge and fade (libraries just fade).
     function closePanel() {
-        panel = ""
-        Qt.callLater(restoreFocus)
+        if (panel === "" || panelOut.running)
+            return
+        panelOut.start()
+    }
+    NumberAnimation {
+        id: panelOut
+        target: panelLoader; property: "fade"; from: 1; to: 0
+        duration: Math.round(Theme.sheetMs * 0.7); easing.type: Easing.InCubic
+        onFinished: {
+            window.panel = ""
+            panelLoader.fade = 1
+            Qt.callLater(window.restoreFocus)
+        }
     }
     function restoreFocus() {
         if (overlayMode)
@@ -132,6 +146,15 @@ Window {
             anchors.fill: parent
             active: window.panel !== ""
             visible: !window.overlayMode
+            property real fade: 1
+            readonly property bool sheet: window.panel === "bluetooth" || window.panel === "sound" || window.panel === "network"
+            opacity: fade
+            transform: Scale {
+                origin.x: panelLoader.width - Theme.sheetInset
+                origin.y: panelLoader.height / 2
+                xScale: panelLoader.sheet ? 0.94 + 0.06 * panelLoader.fade : 1
+                yScale: panelLoader.sheet ? 0.94 + 0.06 * panelLoader.fade : 1
+            }
             sourceComponent: window.panel === "bluetooth" ? btComponent
                            : window.panel === "sound" ? soundComponent
                            : window.panel === "moonlight" ? moonlightComponent

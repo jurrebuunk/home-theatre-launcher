@@ -18,6 +18,34 @@ FocusScope {
 
     anchors.fill: parent
 
+    // Opening: the sheet grows out of the right edge and fades in (motion.sheet).
+    // popOut() plays it backwards, for callers that close it themselves.
+    property real shown: 0
+    function popIn() {
+        outAnim.stop()
+        shown = 0
+        inAnim.restart()
+    }
+    function popOut(done) {
+        inAnim.stop()
+        outAnim.done = done || null
+        outAnim.restart()
+    }
+    onVisibleChanged: if (visible) popIn()
+    Component.onCompleted: if (visible) popIn()
+    NumberAnimation {
+        id: inAnim
+        target: root; property: "shown"; to: 1
+        duration: Theme.sheetMs; easing.type: Easing.OutCubic
+    }
+    NumberAnimation {
+        id: outAnim
+        property var done: null
+        target: root; property: "shown"; to: 0
+        duration: Math.round(Theme.sheetMs * 0.7); easing.type: Easing.InCubic
+        onFinished: if (done) { const d = done; done = null; d() }
+    }
+
     // Clicks outside the sheet do nothing (the page behind stays put).
     MouseArea { anchors.fill: parent }
 
@@ -30,6 +58,13 @@ FocusScope {
         width: Math.min(root.sheetWidth, root.width - 2 * Theme.sheetInset)
         radius: Theme.radiusSheet
         color: Theme.sheet
+        opacity: root.shown
+        transform: Scale {
+            origin.x: panel.width
+            origin.y: panel.height / 2
+            xScale: 0.94 + 0.06 * root.shown
+            yScale: 0.94 + 0.06 * root.shown
+        }
         MouseArea { anchors.fill: parent }
 
         Item {

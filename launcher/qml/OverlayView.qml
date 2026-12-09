@@ -18,6 +18,35 @@ FocusScope {
     readonly property bool hasPlayers: (app.players || 0) > 0
     signal showHostsRequested()
 
+    // The main sheet grows out of the right edge like the menu sheets; closing
+    // (B, Keep playing, a click outside) plays it backwards with the dim layer.
+    property real shown: 0
+    property real dimShown: 0
+    function popInMain() {
+        dismissAnim.stop()
+        shown = 0
+        mainIn.restart()
+    }
+    function dismiss() {
+        if (dismissAnim.running)
+            return
+        mainIn.stop()
+        dismissAnim.start()
+    }
+    NumberAnimation {
+        id: mainIn
+        target: root; property: "shown"; to: 1
+        duration: Theme.sheetMs; easing.type: Easing.OutCubic
+    }
+    NumberAnimation on dimShown { from: 0; to: 1; duration: Theme.sheetMs; easing.type: Easing.OutCubic }
+    ParallelAnimation {
+        id: dismissAnim
+        NumberAnimation { target: root; property: "shown"; to: 0; duration: Math.round(Theme.sheetMs * 0.7); easing.type: Easing.InCubic }
+        NumberAnimation { target: root; property: "dimShown"; to: 0; duration: Math.round(Theme.sheetMs * 0.7); easing.type: Easing.InCubic }
+        NumberAnimation { target: subLoader; property: "opacity"; to: 0; duration: Math.round(Theme.sheetMs * 0.7); easing.type: Easing.InCubic }
+        onFinished: Overlay.close()
+    }
+
     function open(p) {
         returnTo = ""
         page = p || "main"
@@ -70,11 +99,11 @@ FocusScope {
     Rectangle {
         anchors.fill: parent
         color: Theme.scrim
-        opacity: Overlay.dim
+        opacity: Overlay.dim * root.dimShown
     }
     MouseArea {
         anchors.fill: parent
-        onClicked: Overlay.close()
+        onClicked: root.dismiss()
     }
 
     // ---------------------------------------------------------------- main
@@ -89,7 +118,7 @@ FocusScope {
         return a
     }
     function act(key) {
-        if (key === "play") Overlay.close()
+        if (key === "play") root.dismiss()
         else if (key === "disconnect") Life.home()
         else if (key === "stop") { returnTo = "stop"; go("close") }
     }
@@ -148,6 +177,15 @@ FocusScope {
         width: Theme.px(780)
         radius: Theme.radiusSheet
         color: Theme.sheet
+        opacity: root.shown
+        transform: Scale {
+            origin.x: mainSheet.width
+            origin.y: mainSheet.height / 2
+            xScale: 0.94 + 0.06 * root.shown
+            yScale: 0.94 + 0.06 * root.shown
+        }
+        onVisibleChanged: if (visible) root.popInMain()
+        Component.onCompleted: if (visible) root.popInMain()
         MouseArea { anchors.fill: parent }
 
         FocusScope {
@@ -297,7 +335,7 @@ FocusScope {
             Keys.onPressed: (event) => {
                 if (Theme.isBack(event.key)) {
                     event.accepted = true
-                    Overlay.close()
+                    root.dismiss()
                 }
             }
         }
@@ -337,7 +375,7 @@ FocusScope {
                     id: keepPlaying
                     text: "Keep playing"
                     KeyNavigation.left: confirmClose
-                    onActivated: Overlay.close()
+                    onActivated: root.dismiss()
                 }
             }
         }
