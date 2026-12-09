@@ -84,17 +84,16 @@ FocusScope {
     Column {
         id: heroColumn
         anchors.left: parent.left
-        anchors.leftMargin: Theme.safeX
+        anchors.right: parent.right
+        anchors.margins: Theme.safeX
         y: Theme.px(220)
-        width: Theme.px(1100)
         spacing: Theme.px(24)
         visible: root.hero !== null
         Label {
             role: "hero"
             font.pixelSize: Theme.px(120)
             width: parent.width
-            wrapMode: Text.WordWrap
-            maximumLineCount: 2
+            maximumLineCount: 1
             text: root.hero ? root.hero.title : ""
         }
         Item { width: 1; height: Theme.px(2) }

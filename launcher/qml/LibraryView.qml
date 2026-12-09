@@ -94,22 +94,21 @@ FocusScope {
 
     Column {
         anchors.left: parent.left
-        anchors.leftMargin: Theme.safeX
+        anchors.right: parent.right
+        anchors.margins: Theme.safeX
         y: Theme.px(210)
-        width: Theme.px(1300)
         spacing: Theme.px(22)
         Label {
             role: "hero"
             width: parent.width
-            wrapMode: Text.WordWrap
-            maximumLineCount: 2
+            maximumLineCount: 1
             text: root.focused ? root.focused.name : "No games found"
         }
         Label {
             visible: root.showGrid && text !== ""
             role: "body"
             font.pixelSize: Theme.px(28)
-            width: Theme.px(1000)
+            width: Math.min(Theme.px(1000), parent.width)
             wrapMode: Text.WordWrap
             maximumLineCount: 3
             lineHeight: 1.2
@@ -119,7 +118,7 @@ FocusScope {
             visible: !root.showGrid
             role: "body"
             font.pixelSize: Theme.px(28)
-            width: parent.width
+            width: Math.min(Theme.px(1300), parent.width)
             wrapMode: Text.WordWrap
             text: "Put game files in the library folder."
         }

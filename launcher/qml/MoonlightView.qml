@@ -217,16 +217,15 @@ FocusScope {
         // What A plays, or what is going on with the host.
         Column {
             anchors.left: parent.left
-            anchors.leftMargin: Theme.safeX
+            anchors.right: parent.right
+            anchors.margins: Theme.safeX
             y: root.showGrid ? Theme.px(210) : Theme.px(300)
-            width: Theme.px(1300)
             spacing: Theme.px(22)
             Label {
                 role: "hero"
                 font.pixelSize: Theme.px(root.showGrid ? 112 : 104)
                 width: parent.width
-                wrapMode: Text.WordWrap
-                maximumLineCount: 2
+                maximumLineCount: 1
                 text: {
                     const n = root.cur.name
                     switch (root.st) {
@@ -244,7 +243,7 @@ FocusScope {
                 visible: root.showGrid && text !== ""
                 role: "body"
                 font.pixelSize: Theme.px(28)
-                width: Theme.px(1000)
+                width: Math.min(Theme.px(1000), parent.width)
                 wrapMode: Text.WordWrap
                 maximumLineCount: 3
                 lineHeight: 1.2
@@ -254,7 +253,7 @@ FocusScope {
                 role: "body"
                 font.pixelSize: Theme.px(28)
                 visible: text !== ""
-                width: parent.width
+                width: Math.min(Theme.px(1300), parent.width)
                 wrapMode: Text.WordWrap
                 text: root.st === "none" ? "Pair a PC running Sunshine or GeForce Experience to stream its games."
                     : root.st === "offline" && !root.cur.canWake ? "Turn it on, then it shows up here."
