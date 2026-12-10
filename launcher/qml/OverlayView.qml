@@ -178,6 +178,8 @@ FocusScope {
         radius: Theme.radiusSheet
         color: Theme.sheet
         opacity: root.shown
+        layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
+        layer.effect: DropShadow {}
         transform: Scale {
             origin.x: mainSheet.width
             origin.y: mainSheet.height / 2

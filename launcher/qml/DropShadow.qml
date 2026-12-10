@@ -1,7 +1,8 @@
 import QtQuick
 import QtQuick.Effects
 
-// A soft shadow under a floating surface (notifications, the volume pill)
+// A soft shadow under a floating surface (sheets, dialogs, notifications,
+// the volume pill)
 // so its edge shows over a menu sheet of the same colour. Use as
 // `layer.effect: DropShadow {}` with `layer.enabled` only with the GPU renderer.
 MultiEffect {

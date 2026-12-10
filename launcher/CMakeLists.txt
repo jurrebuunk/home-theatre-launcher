@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(home-theatre-launcher VERSION 0.2.6 LANGUAGES C CXX)
+project(home-theatre-launcher VERSION 0.2.7 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -137,6 +137,7 @@ qt_add_qml_module(home-theatre-launcher
         qml/Sheet.qml
         qml/QuickTile.qml
         qml/DropShadow.qml
+        qml/GameLogo.qml
         qml/LibraryHeader.qml
         qml/GameRow.qml
         qml/ShaderlessRoundedImage.qml

@@ -25,6 +25,8 @@ Q_LOGGING_CATEGORY(lcInfo, "htl.info")
 
 namespace {
 constexpr int TimeoutMs = 15000;
+// Entries from older versions are looked up again (2: logos).
+constexpr int EntryVersion = 2;
 constexpr qint64 RetryAfterMs = qint64(7) * 24 * 3600 * 1000; // look again for games that had nothing
 
 // The first sentences of a text, at most about `limit` characters.
@@ -175,7 +177,9 @@ QVariantMap GameInfo::info(const QString &kind, const QString &title, const QStr
     if (!m_entries.contains(key))
         load(key);
     const QVariantMap e = m_entries.value(key);
-    const bool stale = e.isEmpty()
+    const bool stale = e.isEmpty() || e.value("v").toInt() < EntryVersion
+        || (!m_sgdbKey.isEmpty() && !e.value("sgdb").toBool()
+            && (e.value("hero").toString().isEmpty() || e.value("logo").toString().isEmpty()))
         || (e.value("description").toString().isEmpty() && e.value("hero").toString().isEmpty()
             && e.value("art").toString().isEmpty()
             && QDateTime::currentMSecsSinceEpoch() - e.value("checked").toLongLong() > RetryAfterMs);
@@ -188,7 +192,7 @@ QVariantMap GameInfo::info(const QString &kind, const QString &title, const QStr
         return name.isEmpty() ? QString() : QUrl::fromLocalFile(dir() + QLatin1Char('/') + name).toString();
     };
     return {{"description", e.value("description")}, {"hero", url(e.value("hero").toString())},
-            {"art", url(e.value("art").toString())}};
+            {"art", url(e.value("art").toString())}, {"logo", url(e.value("logo").toString())}};
 }
 
 // ---------------------------------------------------------------- lookups
@@ -227,7 +231,7 @@ void GameInfo::next()
     m_busy = true;
     const Job job = m_queue.dequeue();
     QDir().mkpath(dir());
-    QVariantMap entry{{"title", job.title}, {"checked", QDateTime::currentMSecsSinceEpoch()}};
+    QVariantMap entry{{"title", job.title}, {"checked", QDateTime::currentMSecsSinceEpoch()}, {"v", EntryVersion}};
     if (job.kind == QLatin1String("stream")) {
         steam(job, entry);
         return;
@@ -296,13 +300,20 @@ void GameInfo::steam(const Job &job, QVariantMap entry)
                 entry.insert("description", shorten(text));
             const QString hero = job.key + QStringLiteral("-hero.jpg");
             download(QStringLiteral("https://cdn.cloudflare.steamstatic.com/steam/apps/%1/library_hero.jpg").arg(appId),
-                     dir() + QLatin1Char('/') + hero, [this, job, entry, hero](bool ok) mutable {
+                     dir() + QLatin1Char('/') + hero, [this, job, entry, hero, appId](bool ok) mutable {
                          if (ok)
                              entry.insert("hero", hero);
-                         if (entry.value("description").toString().isEmpty())
-                             wikipedia(job, entry, 0);
-                         else
-                             steamGridDb(job, entry);
+                         // The game's logo (transparent PNG) for next to the title.
+                         const QString logo = job.key + QStringLiteral("-logo.png");
+                         download(QStringLiteral("https://cdn.cloudflare.steamstatic.com/steam/apps/%1/logo.png").arg(appId),
+                                  dir() + QLatin1Char('/') + logo, [this, job, entry, logo](bool ok) mutable {
+                                      if (ok)
+                                          entry.insert("logo", logo);
+                                      if (entry.value("description").toString().isEmpty())
+                                          wikipedia(job, entry, 0);
+                                      else
+                                          steamGridDb(job, entry);
+                                  });
                      });
         });
     });
@@ -343,10 +354,13 @@ void GameInfo::wikipedia(const Job &job, QVariantMap entry, int attempt)
 
 void GameInfo::steamGridDb(const Job &job, QVariantMap entry)
 {
-    if (m_sgdbKey.isEmpty() || !entry.value("hero").toString().isEmpty()) {
+    const bool needHero = entry.value("hero").toString().isEmpty();
+    const bool needLogo = entry.value("logo").toString().isEmpty();
+    if (m_sgdbKey.isEmpty() || (!needHero && !needLogo)) {
         finish(job, entry);
         return;
     }
+    entry.insert("sgdb", true); // looked up once with the key
     const QString title = job.kind == QLatin1String("wii") ? GameLibrary::titleFor(QFileInfo(job.file).fileName()) : job.title;
     QNetworkReply *r = get(QStringLiteral("https://www.steamgriddb.com/api/v2/search/autocomplete/")
                                + QString::fromLatin1(QUrl::toPercentEncoding(title)), true);
@@ -357,22 +371,39 @@ void GameInfo::steamGridDb(const Job &job, QVariantMap entry)
             finish(job, entry);
             return;
         }
-        const int id = games.first().toObject().value("id").toInt();
-        QNetworkReply *h = get(QStringLiteral("https://www.steamgriddb.com/api/v2/heroes/game/%1?types=static").arg(id), true);
-        connect(h, &QNetworkReply::finished, this, [this, h, job, entry]() mutable {
-            h->deleteLater();
-            const QJsonArray heroes = QJsonDocument::fromJson(h->readAll()).object().value("data").toArray();
-            if (heroes.isEmpty()) {
-                finish(job, entry);
-                return;
-            }
-            const QString url = heroes.first().toObject().value("url").toString();
-            const QString hero = job.key + QStringLiteral("-hero.") + QFileInfo(QUrl(url).path()).suffix();
-            download(url, dir() + QLatin1Char('/') + hero, [this, job, entry, hero](bool ok) mutable {
-                if (ok)
-                    entry.insert("hero", hero);
-                finish(job, entry);
-            });
+        sgdbAsset(job, entry, games.first().toObject().value("id").toInt(), QStringLiteral("heroes"));
+    });
+}
+
+// Downloads the first static hero, then logo, of SteamGridDB game `id` that the entry lacks.
+void GameInfo::sgdbAsset(const Job &job, QVariantMap entry, int id, const QString &kind)
+{
+    const bool hero = kind == QLatin1String("heroes");
+    const QString field = hero ? QStringLiteral("hero") : QStringLiteral("logo");
+    auto then = [this, job, id, hero](QVariantMap e) {
+        if (hero)
+            sgdbAsset(job, e, id, QStringLiteral("logos"));
+        else
+            finish(job, e);
+    };
+    if (!entry.value(field).toString().isEmpty()) {
+        then(entry);
+        return;
+    }
+    QNetworkReply *h = get(QStringLiteral("https://www.steamgriddb.com/api/v2/%1/game/%2?types=static").arg(kind).arg(id), true);
+    connect(h, &QNetworkReply::finished, this, [this, h, job, entry, field, then]() mutable {
+        h->deleteLater();
+        const QJsonArray items = QJsonDocument::fromJson(h->readAll()).object().value("data").toArray();
+        if (items.isEmpty()) {
+            then(entry);
+            return;
+        }
+        const QString url = items.first().toObject().value("url").toString();
+        const QString name = job.key + QLatin1Char('-') + field + QLatin1Char('.') + QFileInfo(QUrl(url).path()).suffix();
+        download(url, dir() + QLatin1Char('/') + name, [entry, field, name, then](bool ok) mutable {
+            if (ok)
+                entry.insert(field, name);
+            then(entry);
         });
     });
 }
@@ -380,7 +411,7 @@ void GameInfo::steamGridDb(const Job &job, QVariantMap entry)
 void GameInfo::finish(const Job &job, QVariantMap entry)
 {
     qCInfo(lcInfo) << job.kind << job.title << "description:" << !entry.value("description").toString().isEmpty()
-                   << "hero:" << entry.value("hero").toString() << "art:" << entry.value("art").toString();
+                   << "hero:" << entry.value("hero").toString() << "logo:" << entry.value("logo").toString() << "art:" << entry.value("art").toString();
     m_pending.remove(job.key);
     store(job.key, entry);
     m_busy = false;

@@ -81,9 +81,9 @@ Item {
             height: Theme.px(96)
             radius: Theme.radiusCard
             color: Theme.sheet
-            // An outline plus a shadow: the card stays distinct over a sheet.
-            border.color: n.tone === "critical" ? Theme.danger : Theme.lineColor
-            border.width: n.tone === "critical" ? Theme.line(2) : Theme.line(1)
+            // A shadow keeps the card distinct over a sheet of the same colour.
+            border.color: n.tone === "critical" ? Theme.danger : "transparent"
+            border.width: n.tone === "critical" ? Theme.line(2) : 0
             layer.enabled: root.canShade
             layer.effect: DropShadow {}
 
@@ -152,8 +152,6 @@ Item {
         height: Theme.px(88)
         radius: height / 2
         color: Theme.sheet
-        border.color: Theme.lineColor
-        border.width: Theme.line(1)
         layer.enabled: root.canShade && visible
         layer.effect: DropShadow {}
         // Pop in (overshoot) and out (shrink), no sliding.

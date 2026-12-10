@@ -31,6 +31,8 @@ FocusScope {
         height: column.height + 2 * Theme.px(56)
         radius: Theme.radiusSheet
         color: Theme.card
+        layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
+        layer.effect: DropShadow {}
 
         Column {
             id: column

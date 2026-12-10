@@ -221,21 +221,31 @@ FocusScope {
             anchors.margins: Theme.safeX
             y: root.showGrid ? Theme.px(210) : Theme.px(300)
             spacing: Theme.px(22)
-            Label {
-                role: "hero"
-                font.pixelSize: Theme.px(root.showGrid ? 112 : 104)
+            Row {
                 width: parent.width
-                maximumLineCount: 1
-                text: {
-                    const n = root.cur.name
-                    switch (root.st) {
-                    case "ok": return root.focusedApp ? root.focusedApp.name : ""
-                    case "none": return "No host yet"
-                    case "checking": return "Connecting…"
-                    case "loading": return "Loading games…"
-                    case "empty": return "No games on " + n
-                    case "waking": return "Waking " + n + "…"
-                    default: return root.cur.canWake ? n + " is asleep" : n + " is offline"
+                spacing: Theme.px(36)
+                GameLogo {
+                    id: logo
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: root.showGrid ? (root.focusedInfo.logo || "") : ""
+                }
+                Label {
+                    role: "hero"
+                    font.pixelSize: Theme.px(root.showGrid ? 112 : 104)
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - (logo.visible ? logo.width + parent.spacing : 0)
+                    maximumLineCount: 1
+                    text: {
+                        const n = root.cur.name
+                        switch (root.st) {
+                        case "ok": return root.focusedApp ? root.focusedApp.name : ""
+                        case "none": return "No host yet"
+                        case "checking": return "Connecting…"
+                        case "loading": return "Loading games…"
+                        case "empty": return "No games on " + n
+                        case "waking": return "Waking " + n + "…"
+                        default: return root.cur.canWake ? n + " is asleep" : n + " is offline"
+                        }
                     }
                 }
             }

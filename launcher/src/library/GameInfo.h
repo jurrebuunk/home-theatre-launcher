@@ -70,6 +70,7 @@ private:
     void gameTdb(const Job &job, QVariantMap entry, const QString &id, QStringList regions);
     void wikipedia(const Job &job, QVariantMap entry, int attempt);
     void steamGridDb(const Job &job, QVariantMap entry);
+    void sgdbAsset(const Job &job, QVariantMap entry, int id, const QString &kind);
     void download(const QString &url, const QString &path, std::function<void(bool)> done);
     QNetworkReply *get(const QString &url, bool authorized = false);
 

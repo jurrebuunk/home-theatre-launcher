@@ -13,7 +13,7 @@
 
 stdenv.mkDerivation {
   pname = "home-theatre-launcher";
-  version = "0.2.6";
+  version = "0.2.7";
 
   src = lib.cleanSourceWith {
     src = lib.cleanSource ../launcher;

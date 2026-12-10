@@ -59,6 +59,9 @@ FocusScope {
         radius: Theme.radiusSheet
         color: Theme.sheet
         opacity: root.shown
+        // Floats over the picture or the app: a soft shadow (GPU renderer only).
+        layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
+        layer.effect: DropShadow {}
         transform: Scale {
             origin.x: panel.width
             origin.y: panel.height / 2
