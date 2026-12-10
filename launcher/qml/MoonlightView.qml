@@ -219,45 +219,34 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.margins: Theme.safeX
-            y: root.showGrid ? Theme.px(210) : Theme.px(300)
+            y: root.showGrid ? Theme.px(170) : Theme.px(300)
             spacing: Theme.px(22)
-            Row {
+            GameHero {
+                visible: root.showGrid
                 width: parent.width
-                spacing: Theme.px(36)
-                GameLogo {
-                    id: logo
-                    anchors.verticalCenter: parent.verticalCenter
-                    source: root.showGrid ? (root.focusedInfo.logo || "") : ""
-                }
-                Label {
-                    role: "hero"
-                    font.pixelSize: Theme.px(root.showGrid ? 112 : 104)
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - (logo.visible ? logo.width + parent.spacing : 0)
-                    maximumLineCount: 1
-                    text: {
-                        const n = root.cur.name
-                        switch (root.st) {
-                        case "ok": return root.focusedApp ? root.focusedApp.name : ""
-                        case "none": return "No host yet"
-                        case "checking": return "Connecting…"
-                        case "loading": return "Loading games…"
-                        case "empty": return "No games on " + n
-                        case "waking": return "Waking " + n + "…"
-                        default: return root.cur.canWake ? n + " is asleep" : n + " is offline"
-                        }
-                    }
-                }
+                height: implicitHeight
+                logo: root.focusedInfo.logo || ""
+                title: root.focusedApp ? root.focusedApp.name : ""
+                description: root.focusedInfo.description || ""
             }
             Label {
-                visible: root.showGrid && text !== ""
-                role: "body"
-                font.pixelSize: Theme.px(28)
-                width: Math.min(Theme.px(1000), parent.width)
-                wrapMode: Text.WordWrap
-                maximumLineCount: 3
-                lineHeight: 1.2
-                text: root.focusedInfo.description || ""
+                visible: !root.showGrid
+                role: "hero"
+                font.pixelSize: Theme.px(root.showGrid ? 112 : 104)
+                width: parent.width
+                maximumLineCount: 1
+                text: {
+                    const n = root.cur.name
+                    switch (root.st) {
+                    case "ok": return root.focusedApp ? root.focusedApp.name : ""
+                    case "none": return "No host yet"
+                    case "checking": return "Connecting…"
+                    case "loading": return "Loading games…"
+                    case "empty": return "No games on " + n
+                    case "waking": return "Waking " + n + "…"
+                    default: return root.cur.canWake ? n + " is asleep" : n + " is offline"
+                    }
+                }
             }
             Label {
                 role: "body"

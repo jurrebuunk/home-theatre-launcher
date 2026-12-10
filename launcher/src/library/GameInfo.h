@@ -42,6 +42,8 @@ public:
     // kind: "stream" (title = app name) or "wii" (file = game path).
     // Returns {description, hero, art} known so far ("" when not (yet) known)
     // and starts a lookup if there is none yet.
+    // Scales cached backgrounds and logos from older versions to screen size.
+    void shrinkCache();
     Q_INVOKABLE QVariantMap info(const QString &kind, const QString &title, const QString &file = QString());
 
     // Pure helpers (unit tested)

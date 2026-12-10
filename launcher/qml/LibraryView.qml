@@ -96,33 +96,14 @@ FocusScope {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: Theme.safeX
-        y: Theme.px(210)
+        y: Theme.px(170)
         spacing: Theme.px(22)
-        Row {
+        GameHero {
             width: parent.width
-            spacing: Theme.px(36)
-            GameLogo {
-                id: logo
-                anchors.verticalCenter: parent.verticalCenter
-                source: root.showGrid ? (root.focusedInfo.logo || "") : ""
-            }
-            Label {
-                role: "hero"
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - (logo.visible ? logo.width + parent.spacing : 0)
-                maximumLineCount: 1
-                text: root.focused ? root.focused.name : "No games found"
-            }
-        }
-        Label {
-            visible: root.showGrid && text !== ""
-            role: "body"
-            font.pixelSize: Theme.px(28)
-            width: Math.min(Theme.px(1000), parent.width)
-            wrapMode: Text.WordWrap
-            maximumLineCount: 3
-            lineHeight: 1.2
-            text: root.focusedInfo.description || ""
+            height: implicitHeight
+            logo: root.showGrid ? (root.focusedInfo.logo || "") : ""
+            title: root.focused ? root.focused.name : "No games found"
+            description: root.showGrid ? (root.focusedInfo.description || "") : ""
         }
         Label {
             visible: !root.showGrid

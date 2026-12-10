@@ -51,6 +51,9 @@ public:
 
     Q_INVOKABLE void open();
     Q_INVOKABLE void close();
+    // Load the hosts and their game lists in the background for a while
+    // (game info is looked up from them), unless the library opens meanwhile.
+    void warmUp(int forMs);
     Q_INVOKABLE void selectHost(const QString &uuid);
     Q_INVOKABLE void cycleHost();
     // "" when the stream starts; "quit" when another app runs on the host
@@ -174,5 +177,6 @@ private:
     int m_switchApp = 0;          // start this app on m_quitHost once the old one quit
     QVariantMap m_reconnect;      // session to start again once back at the launcher
     Prefs *m_prefs = nullptr;
+    bool m_warm = false; // opened by warmUp(), not by the library
     void applyMoonlightSettings();
 };

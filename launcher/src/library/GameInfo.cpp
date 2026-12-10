@@ -8,6 +8,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
+#include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -195,6 +197,21 @@ QVariantMap GameInfo::info(const QString &kind, const QString &title, const QStr
             {"art", url(e.value("art").toString())}, {"logo", url(e.value("logo").toString())}};
 }
 
+void GameInfo::shrinkCache()
+{
+    const QDir d(dir());
+    for (const QString &name : d.entryList({QStringLiteral("*-hero.*"), QStringLiteral("*-logo.*")}, QDir::Files)) {
+        const bool hero = name.contains(QLatin1String("-hero."));
+        const QString path = d.filePath(name);
+        QImageReader reader(path);
+        if (reader.size().width() <= (hero ? 1920 : 960))
+            continue;
+        QImage img = reader.read();
+        if (!img.isNull())
+            img.scaledToWidth(hero ? 1920 : 960, Qt::SmoothTransformation).save(path, nullptr, hero ? 88 : -1);
+    }
+}
+
 // ---------------------------------------------------------------- lookups
 
 QNetworkReply *GameInfo::get(const QString &url, bool authorized)
@@ -216,6 +233,16 @@ void GameInfo::download(const QString &url, const QString &path, std::function<v
         const QByteArray body = r->readAll();
         if (r->error() != QNetworkReply::NoError || body.size() < 1024) {
             done(false);
+            return;
+        }
+        // Backgrounds and logos come up to 3840 px wide: keep them at screen
+        // size, so showing one is a quick decode instead of a slow one.
+        const bool hero = path.contains(QLatin1String("-hero."));
+        const bool logo = path.contains(QLatin1String("-logo."));
+        QImage img;
+        if ((hero || logo) && img.loadFromData(body) && img.width() > (hero ? 1920 : 960)) {
+            img = img.scaledToWidth(hero ? 1920 : 960, Qt::SmoothTransformation);
+            done(img.save(path, nullptr, hero ? 88 : -1));
             return;
         }
         QSaveFile f(path);

@@ -14,7 +14,7 @@ FocusScope {
     readonly property int count: Cfg.apps.length
     property int current: Math.max(0, Math.min(count - 1, Life.lastIndex))
     readonly property var app: count > 0 ? Cfg.apps[current] : null
-    readonly property var hero: heroFor(app, Prefs.recent)
+    readonly property var hero: (Info.revision, heroFor(app, Prefs.recent))
     readonly property string backdrop: hero ? hero.art : ""
 
     // A on a tile opens the library (or the app); Continue for the last game
@@ -24,12 +24,18 @@ FocusScope {
             return null
         const r = recent[a.id]
         const lib = a.type === "moonlight" || a.type === "library"
+        const played = lib && r && r.title
+        // The last game's logo, description and background (game info).
+        const info = !played ? ({}) : a.type === "moonlight" ? Info.info("stream", r.title)
+                                    : Info.info("wii", r.title, r.file || "")
         return {
-            title: a.label,
+            title: played ? r.title : a.label,
+            logo: info.logo || "",
+            description: info.description || "",
             action: lib ? "Library" : "Open",
             icon: lib ? "" : "play",
-            continueText: lib && r && r.title ? "Continue " + r.title : "",
-            art: (lib && r && r.art) || Theme.picture(a.backdrop)
+            continueText: played ? "Continue " + r.title : "",
+            art: info.hero || (played && r.art) || Theme.picture(a.backdrop)
         }
     }
 
@@ -86,15 +92,16 @@ FocusScope {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: Theme.safeX
-        y: Theme.px(220)
+        y: Theme.px(150)
         spacing: Theme.px(24)
         visible: root.hero !== null
-        Label {
-            role: "hero"
-            font.pixelSize: Theme.px(120)
+        GameHero {
             width: parent.width
-            maximumLineCount: 1
-            text: root.hero ? root.hero.title : ""
+            height: implicitHeight
+            titleSize: Theme.px(120)
+            logo: root.hero ? root.hero.logo : ""
+            title: root.hero ? root.hero.title : ""
+            description: root.hero ? root.hero.description : ""
         }
         Item { width: 1; height: Theme.px(2) }
         Row {

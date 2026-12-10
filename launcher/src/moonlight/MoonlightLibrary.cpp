@@ -280,8 +280,21 @@ void MoonlightLibrary::saveMain()
 
 // ---------------------------------------------------------------- library
 
+void MoonlightLibrary::warmUp(int forMs)
+{
+    if (m_open || m_demo)
+        return;
+    open();
+    m_warm = true;
+    QTimer::singleShot(forMs, this, [this] {
+        if (m_warm)
+            close();
+    });
+}
+
 void MoonlightLibrary::open()
 {
+    m_warm = false;
     m_open = true;
     if (m_demo)
         return;
@@ -295,6 +308,7 @@ void MoonlightLibrary::open()
 
 void MoonlightLibrary::close()
 {
+    m_warm = false;
     m_open = false;
     ++m_generation; // drops the callbacks of the aborted polls below
     m_refreshTimer.stop();

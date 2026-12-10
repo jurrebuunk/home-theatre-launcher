@@ -317,6 +317,30 @@ int main(int argc, char *argv[])
     QObject::connect(&life, &LifecycleController::changed, &idle, inhibit);
     inhibit();
 
+    // Look up game info ahead of browsing: the Wii games now, the streaming
+    // PC's games once its list arrives (loaded for a minute after start and
+    // every three hours while home is idle).
+    if (gameInfo.enabled()) {
+        QObject::connect(&moonlight, &MoonlightLibrary::appsChanged, &gameInfo, [&] {
+            for (const QVariant &a : moonlight.apps())
+                gameInfo.info(QStringLiteral("stream"), a.toMap().value("name").toString());
+        });
+        auto warm = [&] {
+            gameInfo.shrinkCache();
+            for (const AppSpec &a : config.apps())
+                if (a.type == QLatin1String("library"))
+                    for (const QVariant &g : games.games(a.id))
+                        gameInfo.info(QStringLiteral("wii"), g.toMap().value("name").toString(),
+                                      g.toMap().value("path").toString());
+            if (life.state() == LifecycleController::State::Launcher)
+                moonlight.warmUp(60000);
+        };
+        QTimer::singleShot(5000, &gameInfo, warm);
+        auto *rewarm = new QTimer(&gameInfo);
+        rewarm->setInterval(3 * 3600 * 1000);
+        QObject::connect(rewarm, &QTimer::timeout, &gameInfo, warm);
+        rewarm->start();
+    }
     input.start();
     if (!demo) {
         control.registerOnBus();
