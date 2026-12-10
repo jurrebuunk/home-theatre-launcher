@@ -92,16 +92,16 @@ FocusScope {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: Theme.safeX
-        y: Theme.px(150)
+        y: Theme.px(220)
         spacing: Theme.px(24)
         visible: root.hero !== null
-        GameHero {
+        // Just the app's name; the last game shows as the background.
+        Label {
+            role: "hero"
+            font.pixelSize: Theme.px(120)
             width: parent.width
-            height: implicitHeight
-            titleSize: Theme.px(120)
-            logo: root.hero ? root.hero.logo : ""
-            title: root.hero ? root.hero.title : ""
-            description: root.hero ? root.hero.description : ""
+            maximumLineCount: 1
+            text: root.app ? root.app.label : ""
         }
         Item { width: 1; height: Theme.px(2) }
         Row {

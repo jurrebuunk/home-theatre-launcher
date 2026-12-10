@@ -224,8 +224,7 @@ FocusScope {
             GameHero {
                 visible: root.showGrid
                 width: parent.width
-                height: implicitHeight
-                logo: root.focusedInfo.logo || ""
+                    logo: root.focusedInfo.logo || ""
                 title: root.focusedApp ? root.focusedApp.name : ""
                 description: root.focusedInfo.description || ""
             }

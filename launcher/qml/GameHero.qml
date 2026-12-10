@@ -1,52 +1,38 @@
 import QtQuick
 
-// The focused game on the picture: its logo large on the left (the title as
-// text when there is no logo) and the description beside it on the right.
-Item {
+// The focused game on the picture: its logo (the title as text when there is
+// no logo) with the description underneath.
+Column {
     id: root
     property string logo
     property string title
     property string description
-    property real titleSize: Theme.px(104)
-    readonly property real leftWidth: Theme.px(760)
+    property real titleSize: Theme.px(112)
 
-    implicitHeight: Theme.px(300)
+    spacing: Theme.px(26)
 
-    Item {
-        id: left
-        width: root.leftWidth
-        height: parent.height
-        GameLogo {
-            id: logoImage
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            maxWidth: left.width
-            maxHeight: left.height
-            source: root.logo
-        }
-        Label {
-            visible: !logoImage.visible
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            role: "hero"
-            font.pixelSize: root.titleSize
-            wrapMode: Text.WordWrap
-            maximumLineCount: 2
-            text: root.title
-        }
+    GameLogo {
+        id: logoImage
+        maxWidth: Theme.px(760)
+        maxHeight: Theme.px(200)
+        source: root.logo
+    }
+    Label {
+        visible: !logoImage.visible
+        width: parent.width
+        role: "hero"
+        font.pixelSize: root.titleSize
+        maximumLineCount: 1
+        text: root.title
     }
     Label {
         visible: text !== ""
-        anchors.left: left.right
-        anchors.leftMargin: Theme.px(72)
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
+        width: Math.min(Theme.px(1000), parent.width)
         role: "body"
         font.pixelSize: Theme.px(28)
-        lineHeight: 1.25
+        lineHeight: 1.2
         wrapMode: Text.WordWrap
-        maximumLineCount: 6
+        maximumLineCount: 3
         text: root.description
     }
 }

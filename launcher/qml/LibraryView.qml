@@ -100,7 +100,6 @@ FocusScope {
         spacing: Theme.px(22)
         GameHero {
             width: parent.width
-            height: implicitHeight
             logo: root.showGrid ? (root.focusedInfo.logo || "") : ""
             title: root.focused ? root.focused.name : "No games found"
             description: root.showGrid ? (root.focusedInfo.description || "") : ""
