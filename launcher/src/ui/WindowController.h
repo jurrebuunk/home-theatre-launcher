@@ -35,4 +35,7 @@ private:
     QQuickWindow *m_indicators = nullptr;
     Notifier *m_notifier = nullptr;
     void updateIndicators(bool raise);
+    // The TV went away (off, input switched) and came back: put the windows
+    // on the new output, or they keep drawing to Qt's placeholder screen.
+    void rehome();
 };

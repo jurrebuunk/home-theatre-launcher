@@ -10,7 +10,11 @@
 #include <LayerShellQt/Window>
 #include <QGuiApplication>
 #include <QKeyEvent>
+#include <QLoggingCategory>
+#include <QScreen>
 #include <QQuickWindow>
+
+Q_LOGGING_CATEGORY(lcWindow, "htl.window")
 
 WindowController::WindowController(QQuickWindow *window, LifecycleController *life, InputRouter *input,
                                    OverlayState *overlay, bool layerShell, QObject *parent)
@@ -32,6 +36,13 @@ WindowController::WindowController(QQuickWindow *window, LifecycleController *li
         layer->setScope(QStringLiteral("home-theatre-launcher"));
     }
     connect(m_life, &LifecycleController::changed, this, &WindowController::update);
+    // Debounced: an HDMI output often flaps a few times while a TV wakes.
+    auto *settle = new QTimer(this);
+    settle->setSingleShot(true);
+    settle->setInterval(700);
+    connect(settle, &QTimer::timeout, this, &WindowController::rehome);
+    connect(qGuiApp, &QGuiApplication::screenAdded, settle, qOverload<>(&QTimer::start));
+    connect(qGuiApp, &QGuiApplication::primaryScreenChanged, settle, qOverload<>(&QTimer::start));
     connect(m_overlay, &OverlayState::openChanged, this, &WindowController::update);
     update();
 }
@@ -92,6 +103,30 @@ void WindowController::update()
     }
     m_window->requestActivate();
     updateIndicators(true);
+}
+
+void WindowController::rehome()
+{
+    QScreen *screen = QGuiApplication::primaryScreen();
+    if (!screen || screen->name().isEmpty() || screen->geometry().isEmpty())
+        return; // still only the placeholder
+    for (QQuickWindow *w : {m_window, m_indicators}) {
+        if (!w)
+            continue;
+        const bool visible = w->isVisible();
+        if (w->screen() == screen && !visible)
+            continue;
+        qCInfo(lcWindow) << "moving" << w->objectName() << "to output" << screen->name();
+        // A layer surface belongs to one output: unmap, move, map again.
+        if (visible)
+            w->hide();
+        w->setScreen(screen);
+        if (!m_layerShell)
+            w->resize(screen->size());
+        if (visible)
+            w->show();
+    }
+    update();
 }
 
 void WindowController::injectNavigation(int action, int selectKey, int backKey)
