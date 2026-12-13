@@ -618,7 +618,11 @@ void MoonlightLibrary::launch(const HostState &h, const Moonlight::App &app)
     applyMoonlightSettings();
     m_life->launchSession(m_appId, args,
                           {{"host", h.conf.uuid}, {"hostName", h.conf.name}, {"appId", app.id},
-                           {"appName", app.name}, {"art", art}});
+                           {"appName", app.name}, {"art", art},
+                           // Ready once the stream window ("<host> - Moonlight") maps, not its
+                           // menu window: the loading screen covers Moonlight's own "Starting…".
+                           // Waking a sleeping host takes a while.
+                           {"readyTitle", QStringLiteral(" - Moonlight$")}, {"startTimeout", 60}});
 }
 
 // Options moonlight only reads from its own settings file.

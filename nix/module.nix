@@ -78,13 +78,29 @@ let
         description = "Stable identifier (also names the systemd unit `htl-app-<id>.service`).";
       };
       label = mkOption { type = types.str; description = "Tile label."; };
-      type = opt (types.enum [ "app" "moonlight" "library" ]) "app" ''
-        `app` launches `command`. `moonlight`: `command` is moonlight-qt; the
+      type = opt (types.enum [ "app" "moonlight" "library" "web" ]) "app" ''
+        `app` launches `command`. `web`: opens `web.url` full screen in the
+        launcher's web runner (a Chromium-based browser in kiosk mode, moved
+        with the D-pad / a controller and showing the launcher's focus ring);
+        `command`, the ready window and stopping are filled in. `moonlight`: `command` is moonlight-qt; the
         tile opens the Moonlight library (hosts, box art, pairing, Wake-on-LAN)
         and streams start as `command stream <host> <app> streamArguments`.
         `library`: the tile opens a row of the game files in `library.directories`;
         a game starts as `command library.arguments` with `{file}` replaced.
       '';
+      web = {
+        url = opt (types.nullOr types.str) null "Web only: the page to open, e.g. `\"https://www.youtube.com/tv\"`.";
+        browser = opt (types.nullOr types.str) null ''
+          Web only: browser executable for this app (default: `web.browser`).
+        '';
+        profile = opt (types.nullOr (types.strMatching "^[A-Za-z0-9_-][A-Za-z0-9._-]*$")) null ''
+          Web only: browser profile folder under `~/.local/share/home-theatre/`
+          (cookies and logins live there). Default: the app id.
+        '';
+        arguments = opt (types.listOf types.str) [ ] ''
+          Web only: extra browser options, e.g. `[ "--use-angle=gl" ]`.
+        '';
+      };
       streamArguments = opt (types.listOf types.str) [ ] ''
         Moonlight only: extra `moonlight stream` options, e.g. `[ "--resolution" "1920x1080" "--fps" "60" ]`.
       '';
@@ -173,6 +189,33 @@ let
         timeout = opt pos 15 "Seconds allowed per hook.";
       };
     };
+
+    # A web app: the runner with the page, its window as the app and a polite
+    # close (logins can replace windows, so the browser process owns the app).
+    config = mkIf (config.type == "web") {
+      command = mkDefault ([ "${lib.getExe cfg.web.package}" ] ++ config.web.arguments);
+      icon = mkDefault "builtin:web";
+      environment = {
+        HTL_WEB_APP_ID = config.id;
+        HTL_WEB_URL = if config.web.url == null then "" else config.web.url;
+        HTL_WEB_BROWSER = if config.web.browser != null then config.web.browser else cfg.web.browser;
+        HTL_WEB_THEME = webTheme;
+        HTL_WEB_BUSCTL = "${pkgs.systemd}/bin/busctl";
+      } // lib.optionalAttrs (config.web.profile != null) { HTL_WEB_PROFILE = config.web.profile; };
+      ready.window.appId = mkDefault config.id;
+      exitWhen = { unitExit = mkDefault true; windowClosed = mkDefault false; };
+      stopCommand = mkDefault [ "${pkgs.wlrctl}/bin/wlrctl" "toplevel" "close" "app_id:${config.id}" ];
+      timeouts = { start = mkDefault 60; stop = mkDefault 15; };
+    };
+  };
+
+  # The launcher's focus look for web pages (see web/core.cjs).
+  webTheme = builtins.toJSON {
+    ring = cfg.appearance.colors.focusRing;
+    width = cfg.appearance.focus.ring * cfg.appearance.uiScale;
+    offset = cfg.appearance.focus.offset * cfg.appearance.uiScale;
+    radius = cfg.appearance.radius.card * cfg.appearance.uiScale;
+    ms = cfg.appearance.motion.focus;
   };
 
   fontModule = family: package: {
@@ -340,6 +383,25 @@ in
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.home-theatre-launcher;
       defaultText = literalExpression "home-theatre-launcher.packages.\${system}.default";
       description = "The launcher package.";
+    };
+
+    web = {
+      package = mkOption {
+        type = types.package;
+        default = self.packages.${pkgs.stdenv.hostPlatform.system}.home-theatre-web;
+        defaultText = literalExpression "home-theatre-launcher.packages.\${system}.home-theatre-web";
+        description = "The web app runner (apps with `type = \"web\"`).";
+      };
+      browser = mkOption {
+        type = types.str;
+        default = "${pkgs.chromium}/bin/chromium";
+        defaultText = literalExpression ''"''${pkgs.chromium}/bin/chromium"'';
+        example = literalExpression ''"''${pkgs.google-chrome}/bin/google-chrome-stable"'';
+        description = ''
+          Chromium-based browser for web apps. Sites with DRM video (Widevine)
+          need Google Chrome.
+        '';
+      };
     };
 
     user = opt types.str "theatre" "Dedicated non-root user running the session.";
@@ -630,6 +692,10 @@ in
       ] ++ map (app: {
         assertion = lib.hasPrefix "/" (lib.head app.command);
         message = "services.home-theatre-launcher.apps.${app.id}.command: argv[0] must be an absolute path";
+      }) cfg.apps
+      ++ map (app: {
+        assertion = app.type != "web" || app.web.url != null;
+        message = "services.home-theatre-launcher.apps.${app.id}: type = \"web\" needs web.url";
       }) cfg.apps;
 
     environment.etc."home-theatre-launcher/config.json".source = checkedConfig;

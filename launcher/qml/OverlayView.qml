@@ -2,8 +2,9 @@ import QtQuick
 
 // In-app menu over a running app: the app keeps running behind one dim
 // layer; a sheet on the right shows what is playing, the session actions
-// (Keep playing; for a stream Disconnect or Stop playing on the host,
-// otherwise Close app) and a grid of quick settings that open their menus.
+// (for a game Keep playing / Stop playing, for a stream also Disconnect;
+// for any other app or web page Resume / Stop application) and a grid of
+// quick settings that open their menus.
 FocusScope {
     id: root
     // main | close | controllers | players | sound | network | bluetooth | stream | host | saves
@@ -13,6 +14,10 @@ FocusScope {
     property string returnTo: ""
     property int runtime: 0      // minutes the app has been running
     readonly property bool stream: !!Life.session.host
+    // A game (stream or library) is "played"; anything else is an application.
+    readonly property bool game: stream || app.type === "library"
+    readonly property string resumeText: game ? "Keep playing" : "Resume"
+    readonly property string stopText: game ? "Stop playing" : "Stop application"
     readonly property var app: Cfg.apps.find(a => a.id === Life.appId) || ({})
     readonly property bool hasSaves: (app.saveSlots || 0) > 0
     readonly property bool hasPlayers: (app.players || 0) > 0
@@ -108,13 +113,10 @@ FocusScope {
 
     // ---------------------------------------------------------------- main
     readonly property var sessionActions: {
-        const a = [{ key: "play", label: "Keep playing", icon: "play" }]
-        if (stream) {
+        const a = [{ key: "play", label: resumeText, icon: "play" }]
+        if (stream)
             a.push({ key: "disconnect", label: "Disconnect", icon: "link-off" })
-            a.push({ key: "stop", label: "Stop playing", icon: "power", danger: true })
-        } else {
-            a.push({ key: "stop", label: "Close app", icon: "power", danger: true })
-        }
+        a.push({ key: "stop", label: stopText, icon: "power", danger: true })
         return a
     }
     function act(key) {
@@ -332,7 +334,7 @@ FocusScope {
 
             HintBar {
                 anchors.bottom: parent.bottom
-                hints: [{ a: "select", t: "Select" }, { a: "back", t: "Keep playing" }]
+                hints: [{ a: "select", t: "Select" }, { a: "back", t: root.resumeText }]
             }
             Keys.onPressed: (event) => {
                 if (Theme.isBack(event.key)) {
@@ -348,7 +350,7 @@ FocusScope {
         visible: root.page === "close"
         focus: visible
         sheetWidth: Theme.px(780)
-        title: (root.stream ? "Stop playing " : "Close ") + Life.appLabel + "?"
+        title: "Stop " + Life.appLabel + "?"
         onBackRequested: root.go("main")
         Column {
             width: parent.width
@@ -360,13 +362,14 @@ FocusScope {
                 font.pixelSize: Theme.px(28)
                 text: root.stream ? Life.appLabel + " quits on " + (Life.session.hostName || "the host")
                                     + ". Disconnect instead leaves it running there."
+                                  : root.game ? Life.appLabel + " stops and you return home. Progress you have not saved is lost."
                                   : Life.appLabel + " closes and you return home."
             }
             Row {
                 spacing: Theme.px(14)
                 FlatButton {
                     id: confirmClose
-                    text: root.stream ? "Stop playing" : "Close app"
+                    text: root.stopText
                     iconName: "power"
                     danger: true
                     KeyNavigation.right: keepPlaying
@@ -375,7 +378,7 @@ FocusScope {
                 }
                 FlatButton {
                     id: keepPlaying
-                    text: "Keep playing"
+                    text: root.resumeText
                     KeyNavigation.left: confirmClose
                     onActivated: root.dismiss()
                 }

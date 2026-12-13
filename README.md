@@ -266,6 +266,23 @@ Actions are `select`, `back`, `home`, `delete`, `menu`, `alt`, `volumeUp` and
 `volumeDown`. Only the prompts change: navigation still follows what the
 device is (controller, keyboard or remote).
 
+### Web apps
+
+An app with `type = "web"` opens `web.url` full screen in the web runner
+(`web/`): a Chromium-based browser in kiosk mode with its own profile per
+app (`~/.local/share/home-theatre/<id>`). The D-pad, a remote or a
+controller moves a focus ring drawn like the launcher's own (focus colour,
+ring and offset, corners following the control), A / Enter activates, B /
+Back closes dialogs or goes back. Command, ready window and stopping are
+filled in.
+
+```nix
+services.home-theatre-launcher.web.browser = "${pkgs.google-chrome}/bin/google-chrome-stable"; # DRM video
+services.home-theatre-launcher.apps = [
+  { id = "npo-start"; label = "NPO Start"; type = "web"; web.url = "https://npo.nl/start"; }
+];
+```
+
 ### Game libraries
 
 An app with `type = "library"` (an emulator, say) opens a row of the games in
@@ -453,7 +470,7 @@ Each entry in `apps` accepts these fields:
 
 | option | meaning |
 |---|---|
-| `type` | `app` (default), `moonlight` (the tile opens the game streaming library) or `library` (a row of game files) |
+| `type` | `app` (default), `moonlight` (the tile opens the game streaming library), `library` (a row of game files) or `web` (a page in the web runner, `web.url`) |
 | `streamArguments` | Moonlight only: extra `moonlight stream` options |
 | `id`, `label`, `description`, `icon` | identity; `icon` is `material:<name>` (any [Material Symbol](https://fonts.google.com/icons)), `builtin:stream` / `tv` / `android` / `android-tv` / `wii` / `gamepad` / `desktop` / `cast` / `music` / `movie` / `web`, or a path to an SVG/PNG |
 | `backdrop` | picture behind home while the tile has focus (path or `builtin:living-room` / `mountains`) |

@@ -351,8 +351,8 @@ bool Config::loadJson(const QByteArray &json)
             m_errors << where + QStringLiteral(": saveStates.slots must be in 0..10");
         if (a.saveSlots > 0 && (a.saveCommand.isEmpty() || a.loadCommand.isEmpty()))
             m_errors << where + QStringLiteral(": saveStates needs save and load commands");
-        if (!QStringList{"app", "moonlight", "library"}.contains(a.type))
-            m_errors << where + QStringLiteral(": type must be app, moonlight or library");
+        if (!QStringList{"app", "moonlight", "library", "web"}.contains(a.type))
+            m_errors << where + QStringLiteral(": type must be app, moonlight, library or web");
         if (a.type == QLatin1String("library")) {
             if (a.libraryDirectories.isEmpty() || a.libraryExtensions.isEmpty())
                 m_errors << where + QStringLiteral(": library needs directories and extensions");

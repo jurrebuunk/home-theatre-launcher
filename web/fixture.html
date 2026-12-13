@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>TV navigation test fixture</title>
+<style>
+body { background:#151515;color:white;font:24px sans-serif;margin:0; }
+button,input,a { position:absolute;font:24px sans-serif;padding:10px;box-sizing:border-box; }
+button,a { width:180px;height:70px; }
+#first{left:40px;top:40px} #right{left:300px;top:40px} #below{left:40px;top:190px}
+#text{left:40px;top:340px;width:280px;height:65px} #hidden{display:none}
+#disabled{left:220px;top:190px} #slider{left:40px;top:470px;width:280px}
+#modal{position:absolute;left:600px;top:200px;width:500px;height:300px;background:#333}
+#modal[hidden]{display:none} #close{left:40px;top:80px} #inside{left:260px;top:80px}
+#back{left:600px;top:600px} #shadow{position:absolute;left:600px;top:40px;width:200px;height:80px}
+</style>
+<button id="first">First</button><button id="right">Right</button><button id="below">Below</button>
+<button id="hidden">Hidden</button><button id="disabled" disabled>Disabled</button>
+<input id="text" placeholder="Typing must stay native"><input id="slider" type="range" min="0" max="10" value="5">
+<div id="shadow"></div><button id="back" hidden>Back</button>
+<div id="modal" role="dialog" aria-modal="true" hidden><button id="close">Close</button><button id="inside">Inside</button></div>
+<script>
+window.testClicks=[];
+for(const b of document.querySelectorAll('button'))b.onclick=()=>window.testClicks.push(b.id);
+document.getElementById('right').onclick=()=>{testClicks.push('right');location.hash='second';document.getElementById('back').hidden=false;};
+document.getElementById('back').onclick=()=>{testClicks.push('back');history.back();document.getElementById('back').hidden=true;};
+document.getElementById('close').onclick=()=>{testClicks.push('close');document.getElementById('modal').hidden=true;};
+const root=document.getElementById('shadow').attachShadow({mode:'open'});
+root.innerHTML='<button style="font:24px sans-serif;width:180px;height:70px">Shadow button</button>';
+</script>

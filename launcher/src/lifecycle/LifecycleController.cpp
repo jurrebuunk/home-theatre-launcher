@@ -1,6 +1,7 @@
 #include "LifecycleController.h"
 
 #include <QDateTime>
+#include <algorithm>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -191,6 +192,15 @@ void LifecycleController::setSession(const QStringList &arguments, const QVarian
         return;
     }
     m_app.command += arguments;
+    // A session can name its own ready window, e.g. Moonlight's stream window
+    // instead of its menu window: home keeps the loading screen up until then.
+    if (const QString title = session.value("readyTitle").toString(); !title.isEmpty()) {
+        m_app.readyAppId.clear();
+        m_app.readyAppIdRegex.clear();
+        m_app.readyAnyWindow = false;
+        m_app.readyTitleRegex = title;
+        m_app.startTimeout = std::max(m_app.startTimeout, session.value("startTimeout").toInt());
+    }
     if (!session.value("appName").toString().isEmpty())
         m_app.label = session.value("appName").toString();
     // Kept so a restarted launcher still knows what is streaming.

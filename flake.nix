@@ -8,10 +8,12 @@
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
       package = pkgs.callPackage ./nix/package.nix { };
+      web = pkgs.callPackage ./nix/web.nix { };
     in
     {
       packages.${system} = {
         home-theatre-launcher = package;
+        home-theatre-web = web;
         default = package;
       };
 
@@ -53,7 +55,7 @@
       };
 
       checks.${system} = {
-        inherit package;
+        inherit package web;
         vm = pkgs.testers.runNixOSTest (import ./nix/tests/vm.nix { inherit self; });
         vm-network = pkgs.testers.runNixOSTest (import ./nix/tests/network.nix { inherit self; });
         vm-moonlight = pkgs.testers.runNixOSTest (import ./nix/tests/moonlight.nix { inherit self; });
