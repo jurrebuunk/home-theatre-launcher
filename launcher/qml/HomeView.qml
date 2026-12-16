@@ -68,8 +68,8 @@ FocusScope {
     }
 
     // Rows (Cfg.sections): each scrolls sideways and remembers its card;
-    // Up/Down move between rows. Past the first row the hero fades and the
-    // focused row moves up under the status row.
+    // Up/Down move between rows. The focused row always sits under the
+    // hero; rows above it fade out, the next one peeks in at the bottom.
     readonly property var sections: Cfg.sections
     property int focusedRow: 0
 
@@ -111,7 +111,7 @@ FocusScope {
         onOpenBluetooth: root.openBluetooth()
         onOpenNetwork: root.openNetwork()
         onOpenSound: root.openSound()
-        onDownPressed: root.focusedRow > 0 ? root.focusRow(root.focusedRow) : heroPrimary.forceActiveFocus()
+        onDownPressed: heroPrimary.forceActiveFocus()
     }
 
     // ------------------------------------------------------------ hero
@@ -120,11 +120,9 @@ FocusScope {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: Theme.safeX
-        y: Theme.px(220)
+        y: root.sections.length > 1 ? Theme.px(150) : Theme.px(220)
         spacing: Theme.px(24)
-        opacity: root.focusedRow <= 0 ? 1 : 0
-        visible: root.hero !== null && opacity > 0
-        Behavior on opacity { NumberAnimation { duration: Theme.focusMs } }
+        visible: root.hero !== null
         // Just the app's name; the last game shows as the background.
         Label {
             role: "hero"
@@ -164,11 +162,11 @@ FocusScope {
     readonly property real tileItemHeight: Theme.px(Theme.layout.tile.height) + Theme.px(22) + Theme.px(36)
     readonly property real lift: Theme.px(Theme.layout.tile.height) * (Theme.focusScale - 1)
     readonly property real rowGap: Theme.px(40)
-    // First row: its tiles end above the bottom, the next row's heading peeks.
-    readonly property real firstRowY: height - (sections.length > 1 ? Theme.px(120) : Theme.px(64))
+    // The focused row sits under the hero; with more rows the next one's
+    // heading and the top of its cards show below it.
+    readonly property real nextPeek: Theme.px(250)
+    readonly property real firstRowY: height - (sections.length > 1 ? nextPeek : Theme.px(64))
                                       - (rowItem(0) ? rowItem(0).height : 0)
-    // Further rows: the focused one just under the status row.
-    readonly property real focusedRowY: Theme.safeY + Theme.px(96)
 
     Column {
         id: rowsColumn
@@ -176,7 +174,7 @@ FocusScope {
         width: parent.width
         spacing: root.rowGap
         y: root.focusedRow <= 0 || !root.rowItem(root.focusedRow) ? root.firstRowY
-           : root.focusedRowY - root.rowItem(root.focusedRow).y
+           : root.firstRowY - root.rowItem(root.focusedRow).y
         Behavior on y { NumberAnimation { duration: Theme.focusMs; easing.type: Easing.OutCubic } }
 
         Repeater {
@@ -189,7 +187,7 @@ FocusScope {
                 readonly property alias list: list
                 width: rowsColumn.width
                 height: heading.height + (heading.visible ? Theme.px(18) : 0) + list.height
-                // Rows above the focused one scroll away under the status row.
+                // Rows above the focused one scroll away behind the hero.
                 opacity: index < root.focusedRow ? 0 : 1
                 Behavior on opacity { NumberAnimation { duration: Theme.focusMs } }
 
@@ -266,7 +264,6 @@ FocusScope {
                             focus: true
                             app: Cfg.apps[cell.modelData]
                             index: cell.modelData
-                            rowFocused: list.activeFocus
                             onActiveFocusChanged: if (activeFocus) {
                                 root.current = cell.modelData
                                 list.currentIndex = cell.index // also after a click

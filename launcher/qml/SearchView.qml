@@ -54,7 +54,10 @@ FocusScope {
         hint: root.results.length === 0 ? "No apps match" : ""
         onSubmitted: root.openResult(list.currentIndex >= 0 ? list.currentIndex : 0)
         onCancelled: root.closeRequested()
-        onLeftEdge: if (root.results.length > 0) list.forceActiveFocus()
+        onLeftEdge: if (root.results.length > 0) {
+            list.currentIndex = Math.min(1, root.results.length - 1)
+            list.forceActiveFocus()
+        }
     }
 
     // Results, left of the sheet.
@@ -74,89 +77,67 @@ FocusScope {
             role: "title"
             text: entry.text === "" ? "All apps" : "Results"
         }
-        ListView {
+        // Two columns of short app cards; the margins leave room for the
+        // lifted card and its focus ring inside the clip.
+        GridView {
             id: list
+            readonly property real pad: Theme.px(28)
+            readonly property real gap: Theme.px(28)
             anchors.top: heading.bottom
-            anchors.topMargin: Theme.px(28)
+            anchors.topMargin: Theme.px(28) - pad
             anchors.left: parent.left
+            anchors.leftMargin: -pad
             anchors.right: parent.right
+            anchors.rightMargin: -pad
             anchors.bottom: parent.bottom
+            leftMargin: pad
+            topMargin: pad
+            bottomMargin: pad
+            cellWidth: Math.floor((width - 2 * pad) / 2)
+            cellHeight: cardHeight + Theme.px(14) + Theme.px(32) + gap
+            readonly property real cardWidth: cellWidth - gap
+            readonly property real cardHeight: Math.round(cardWidth * 0.42)
             model: root.results
-            spacing: Theme.px(12)
             clip: true
             interactive: false
             keyNavigationEnabled: true
             highlightFollowsCurrentItem: false
             onCountChanged: currentIndex = count > 0 ? 0 : -1
-            onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+            onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, GridView.Contain)
 
-            delegate: Item {
-                id: row
+            delegate: FocusScope {
+                id: cell
                 required property var modelData
                 required property int index
-                readonly property var app: Cfg.apps[modelData]
-                readonly property bool lit: list.activeFocus && ListView.isCurrentItem
-                // Without focus on the list, the first result is what Open opens.
-                readonly property bool first: !list.activeFocus && index === 0
-                width: list.width
-                height: Theme.px(96)
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: Theme.radiusCard
-                    color: row.lit ? Theme.focusFill : Theme.raised
-                    border.color: Theme.accent
-                    border.width: row.first ? Theme.line(2) : 0
-                }
-                FocusFrame { shown: row.lit }
-                Icon {
-                    id: icon
-                    anchors.left: parent.left
-                    anchors.leftMargin: Theme.px(26)
-                    anchors.verticalCenter: parent.verticalCenter
-                    isApp: true
-                    appPath: row.app.icon
-                    size: Theme.px(44)
-                    boxWidth: Theme.px(84)
-                    tint: row.lit ? Theme.onFocus : Theme.accent
-                }
-                Column {
-                    anchors.left: icon.right
-                    anchors.leftMargin: Theme.px(22)
-                    anchors.right: parent.right
-                    anchors.rightMargin: Theme.px(26)
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: Theme.px(4)
-                    Label {
-                        width: parent.width
-                        font.pixelSize: Theme.px(28)
-                        font.weight: Font.DemiBold
-                        elide: Text.ElideRight
-                        color: row.lit ? Theme.onFocus : Theme.heading
-                        text: row.app.label
-                    }
-                    Label {
-                        width: parent.width
-                        visible: text !== ""
-                        role: "body"
-                        font.pixelSize: Theme.px(22)
-                        elide: Text.ElideRight
-                        color: row.lit ? Theme.onFocus : Theme.muted
-                        text: row.app.description || ""
-                    }
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: root.openResult(row.index)
+                width: list.cellWidth
+                height: list.cellHeight
+                z: tile.activeFocus ? 2 : 0
+                AppTile {
+                    id: tile
+                    focus: true
+                    app: Cfg.apps[cell.modelData]
+                    index: cell.modelData
+                    cardWidth: list.cardWidth
+                    cardHeight: list.cardHeight
+                    labelSize: Theme.px(24)
+                    labelGap: Theme.px(14)
+                    scaleOrigin: Item.Center
+                    // Without focus on the grid, the first result is what Open starts.
+                    marked: !list.activeFocus && cell.index === 0
+                    onActiveFocusChanged: if (activeFocus) list.currentIndex = cell.index
+                    onActivated: root.openResult(cell.index)
+                    onLibrary: root.openResult(cell.index)
                 }
             }
 
-            Keys.onRightPressed: entry.focusDefault()
+            Keys.onRightPressed: (event) => {
+                if (currentIndex % 2 === 1 || currentIndex === count - 1)
+                    entry.focusDefault()
+                else
+                    moveCurrentIndexRight()
+            }
             Keys.onPressed: (event) => {
-                if (Theme.isSelect(event.key)) {
-                    event.accepted = true
-                    root.openResult(currentIndex)
-                } else if (Theme.isBack(event.key) || event.key === Qt.Key_Escape) {
+                if (Theme.isBack(event.key) || event.key === Qt.Key_Escape) {
                     event.accepted = true
                     entry.focusDefault()
                 }
