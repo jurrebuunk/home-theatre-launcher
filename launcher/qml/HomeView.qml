@@ -136,7 +136,7 @@ FocusScope {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: Theme.safeX
-        y: root.sections.length > 1 ? Theme.px(130) : Theme.px(220)
+        y: root.sections.length > 1 ? Theme.px(120) : Theme.px(220)
         spacing: Theme.px(24)
         visible: root.hero !== null
         // Just the app's name; the last game shows as the background.
@@ -151,11 +151,12 @@ FocusScope {
 
     // ------------------------------------------------------------ rows
     readonly property real tileItemHeight: Theme.px(Theme.layout.tile.height)
-    readonly property real lift: Theme.px(Theme.layout.tile.height) * (Theme.focusScale - 1)
-    readonly property real rowGap: Theme.px(40)
+    // Room for the focus ring around a card.
+    readonly property real lift: Theme.focusOffset + Theme.focusWidth
+    readonly property real rowGap: Theme.px(22)
     // The focused row sits right under the hero; the rows after it fill the
     // rest of the screen. A single row stays at the bottom.
-    readonly property real firstRowY: sections.length > 1 ? heroColumn.y + heroColumn.height + Theme.px(56)
+    readonly property real firstRowY: sections.length > 1 ? heroColumn.y + heroColumn.height + Theme.px(30)
                                       : height - Theme.px(64) - (rowItem(0) ? rowItem(0).height : 0)
 
     Column {
@@ -176,7 +177,7 @@ FocusScope {
                 required property int index
                 readonly property alias list: list
                 width: rowsColumn.width
-                height: heading.height + (heading.visible ? Theme.px(18) : 0) + list.height
+                height: heading.height + (heading.visible ? Theme.px(10) : 0) + list.height
                 // Rows above the focused one scroll away behind the hero.
                 opacity: index < root.focusedRow ? 0 : 1
                 Behavior on opacity { NumberAnimation { duration: Theme.focusMs } }
@@ -201,10 +202,10 @@ FocusScope {
                 ListView {
                     id: list
                     anchors.top: heading.bottom
-                    anchors.topMargin: heading.visible ? Theme.px(18) : 0
+                    anchors.topMargin: heading.visible ? Theme.px(10) : 0
                     width: parent.width
-                    // Room above for the lifted card.
-                    height: root.tileItemHeight + root.lift
+                    // Room around the card for its focus ring.
+                    height: root.tileItemHeight + 2 * root.lift
                     orientation: ListView.Horizontal
                     model: section.modelData.apps
                     spacing: Theme.px(Theme.layout.gap)
@@ -250,7 +251,7 @@ FocusScope {
                         z: tile.activeFocus ? 2 : 0
                         AppTile {
                             id: tile
-                            anchors.bottom: parent.bottom
+                            anchors.verticalCenter: parent.verticalCenter
                             focus: true
                             app: Cfg.apps[cell.modelData]
                             index: cell.modelData

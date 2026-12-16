@@ -1,9 +1,10 @@
 import QtQuick
 
 // Search: the on-screen keyboard in a sheet on the right, the apps that
-// match on the left, updated while typing. Open (Menu) or A on a result
-// opens it; Left from the keyboard's first column moves to the results,
-// Right goes back. Back closes.
+// match on the left as home cards (one per row), updated while typing.
+// Focus starts on the first result; Right goes to the keyboard, Left from
+// its first column comes back. A on a result or Open (Menu) opens it; Back
+// closes.
 FocusScope {
     id: root
     property string initialText
@@ -11,7 +12,15 @@ FocusScope {
     signal openApp(int index)
 
     readonly property string backdrop: ""
-    function focusDefault() { entry.focusDefault() }
+    // Start on the first result; the keyboard is one press Right away.
+    function focusDefault() {
+        if (results.length > 0) {
+            list.currentIndex = 0
+            list.forceActiveFocus()
+        } else {
+            entry.focusDefault()
+        }
+    }
 
     // Every word must start a word of the label, or appear in the label,
     // description or type; label prefixes rank first.
@@ -54,10 +63,7 @@ FocusScope {
         hint: root.results.length === 0 ? "No apps match" : ""
         onSubmitted: root.openResult(list.currentIndex >= 0 ? list.currentIndex : 0)
         onCancelled: root.closeRequested()
-        onLeftEdge: if (root.results.length > 0) {
-            list.currentIndex = Math.min(1, root.results.length - 1)
-            list.forceActiveFocus()
-        }
+        onLeftEdge: if (root.results.length > 0) list.forceActiveFocus()
     }
 
     // Results, left of the sheet.
@@ -75,14 +81,16 @@ FocusScope {
         Label {
             id: heading
             role: "title"
-            text: entry.text === "" ? "All apps" : "Results"
+            // The focused (or first) result's name: the cards carry only logos.
+            text: list.currentIndex >= 0 && root.results.length > 0
+                  ? Cfg.apps[root.results[Math.min(list.currentIndex, root.results.length - 1)]].label
+                  : entry.text === "" ? "All apps" : "No results"
         }
-        // Two columns of short app cards; the margins leave room for the
-        // lifted card and its focus ring inside the clip.
-        GridView {
+        // One home card per row, shorter; the margins keep the focus ring
+        // inside the clip.
+        ListView {
             id: list
-            readonly property real pad: Theme.px(28)
-            readonly property real gap: Theme.px(28)
+            readonly property real pad: Theme.focusOffset + Theme.focusWidth + Theme.px(2)
             anchors.top: heading.bottom
             anchors.topMargin: Theme.px(28) - pad
             anchors.left: parent.left
@@ -93,52 +101,63 @@ FocusScope {
             leftMargin: pad
             topMargin: pad
             bottomMargin: pad
-            cellWidth: Math.floor((width - 2 * pad) / 2)
-            cellHeight: cardHeight + Theme.px(14) + Theme.px(32) + gap
-            readonly property real cardWidth: cellWidth - gap
-            readonly property real cardHeight: Math.round(cardWidth * 0.42)
+            spacing: Theme.px(20)
             model: root.results
             clip: true
             interactive: false
             keyNavigationEnabled: true
             highlightFollowsCurrentItem: false
-            onCountChanged: currentIndex = count > 0 ? 0 : -1
-            onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, GridView.Contain)
+            onCountChanged: {
+                currentIndex = count > 0 ? 0 : -1
+                if (count === 0 && activeFocus)
+                    entry.focusDefault()
+            }
+            // Keep the focused card and its ring inside the clip.
+            onCurrentIndexChanged: Qt.callLater(keepInView)
+            function keepInView() {
+                const item = itemAtIndex(currentIndex)
+                if (!item)
+                    return
+                let target = contentY
+                if (item.y - pad < contentY)
+                    target = item.y - pad
+                else if (item.y + item.height + pad > contentY + height)
+                    target = item.y + item.height + pad - height
+                contentY = Math.max(-topMargin, target)
+            }
+            Behavior on contentY { NumberAnimation { duration: Theme.focusMs; easing.type: Easing.OutCubic } }
 
             delegate: FocusScope {
                 id: cell
                 required property var modelData
                 required property int index
-                width: list.cellWidth
-                height: list.cellHeight
-                z: tile.activeFocus ? 2 : 0
+                width: list.width - 2 * list.pad
+                height: tile.height
                 AppTile {
                     id: tile
                     focus: true
                     app: Cfg.apps[cell.modelData]
                     index: cell.modelData
-                    cardWidth: list.cardWidth
-                    cardHeight: list.cardHeight
-                    labelSize: Theme.px(24)
-                    labelGap: Theme.px(14)
-                    scaleOrigin: Item.Center
-                    // Without focus on the grid, the first result is what Open starts.
-                    marked: !list.activeFocus && cell.index === 0
+                    cardWidth: cell.width
+                    cardHeight: Theme.px(170)
+                    showLabel: false
+                    // On the keyboard, the result Open starts.
+                    marked: !list.activeFocus && cell.index === list.currentIndex
                     onActiveFocusChanged: if (activeFocus) list.currentIndex = cell.index
                     onActivated: root.openResult(cell.index)
                     onLibrary: root.openResult(cell.index)
                 }
             }
 
-            Keys.onRightPressed: (event) => {
-                if (currentIndex % 2 === 1 || currentIndex === count - 1)
-                    entry.focusDefault()
-                else
-                    moveCurrentIndexRight()
-            }
+            Keys.onRightPressed: entry.focusDefault()
             Keys.onPressed: (event) => {
                 if (Theme.isBack(event.key) || event.key === Qt.Key_Escape) {
                     event.accepted = true
+                    root.closeRequested()
+                } else if (event.text.length === 1 && /[\w ]/.test(event.text) && !Theme.isSelect(event.key)) {
+                    // A physical keyboard types straight into the search.
+                    event.accepted = true
+                    entry.insert(event.text)
                     entry.focusDefault()
                 }
             }

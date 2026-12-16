@@ -1,7 +1,7 @@
 import QtQuick
 
 // Home tile (400×225): rounded card with the app icon, the label below it.
-// Focused: accent fill, lifts (focus.scale, from `scaleOrigin`) and rings.
+// Focused: accent fill and the focus ring (no grow).
 // Search uses it smaller (cardWidth / cardHeight); `marked` outlines the
 // result that Open starts.
 Item {
@@ -12,7 +12,6 @@ Item {
     property real cardHeight: Theme.px(Theme.layout.tile.height)
     property int labelSize: Theme.px(28)
     property real labelGap: Theme.px(22)
-    property int scaleOrigin: Item.BottomLeft
     property bool marked: false
     property bool showLabel: true
     signal activated()
@@ -27,9 +26,6 @@ Item {
         id: card
         width: parent.width
         height: root.cardHeight
-        transformOrigin: root.scaleOrigin
-        scale: root.activeFocus ? Theme.focusScale : 1
-        Behavior on scale { NumberAnimation { duration: Theme.focusMs; easing.type: Easing.OutCubic } }
 
         Rectangle {
             anchors.fill: parent
