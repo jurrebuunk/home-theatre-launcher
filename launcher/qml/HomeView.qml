@@ -160,9 +160,67 @@ FocusScope {
                                       : height - Theme.px(64) - (rowItem(0) ? rowItem(0).height : 0)
 
     // Remote / controller: the focused row scrolls to the top of the page.
-    // Mouse: hovering only moves focus; the page and each row are dragged,
-    // flicked or wheeled like a phone screen instead.
+    // Mouse: hovering only moves focus. Resting the pointer near the bottom
+    // (or the top of the rows) scrolls the page, at a row's left or right
+    // end scrolls that row: slowly at first, then faster. The wheel scrolls.
     onFocusedRowChanged: if (!Theme.pointerMoved()) page.scrollToRow(focusedRow)
+
+    // ------------------------------------------------------------ edge scrolling
+    readonly property real edgeZone: Theme.px(130)
+    readonly property real edgeStart: Theme.px(1.5)   // px per tick (60/s)
+    readonly property real edgeMax: Theme.px(16)
+    readonly property real edgeAccel: Theme.px(0.1)   // per tick: ~2.5 s to full speed
+    property var edgeTarget: null
+    property real edgeSpeed: 0
+    function findEdge() {
+        if (!Theme.pointerInside || !Theme.pointerActive)
+            return null
+        const p = root.mapFromItem(null, Theme.pointerX, Theme.pointerY)
+        if (p.y > height - edgeZone && p.y > page.y && !page.atYEnd)
+            return { flick: page, axis: "y", dir: 1 }
+        if (p.y > page.y - Theme.px(40) && p.y < page.y + Theme.px(90) && page.contentY > 0.5)
+            return { flick: page, axis: "y", dir: -1 }
+        for (let s = 0; s < sections.length; ++s) {
+            const l = rowItem(s) ? rowItem(s).list : null
+            if (!l)
+                continue
+            const q = l.mapFromItem(null, Theme.pointerX, Theme.pointerY)
+            if (q.y < 0 || q.y > l.height)
+                continue
+            if (p.x < edgeZone && !l.atXBeginning)
+                return { flick: l, axis: "x", dir: -1 }
+            if (p.x > width - edgeZone && !l.atXEnd)
+                return { flick: l, axis: "x", dir: 1 }
+            break
+        }
+        return null
+    }
+    Timer {
+        interval: 16
+        repeat: true
+        running: root.visible && Theme.pointerActive && Theme.pointerInside
+        onRunningChanged: if (!running) { root.edgeTarget = null; Theme.pointerHold = false }
+        onTriggered: {
+            const t = root.findEdge()
+            if (!t || !root.edgeTarget || t.flick !== root.edgeTarget.flick || t.dir !== root.edgeTarget.dir)
+                root.edgeSpeed = root.edgeStart
+            else
+                root.edgeSpeed = Math.min(root.edgeMax, root.edgeSpeed + root.edgeAccel)
+            root.edgeTarget = t
+            Theme.pointerHold = t !== null
+            if (!t)
+                return
+            const f = t.flick
+            if (t.axis === "y") {
+                vscroll.stop()
+                f.contentY = Math.max(0, Math.min(f.contentY + t.dir * root.edgeSpeed, f.contentHeight - f.height))
+            } else {
+                const minX = f.originX - f.leftMargin
+                const maxX = Math.max(minX, f.originX + f.contentWidth + f.rightMargin - f.width)
+                f.contentX = Math.max(minX, Math.min(f.contentX + t.dir * root.edgeSpeed, maxX))
+            }
+        }
+    }
 
     Flickable {
         id: page
@@ -174,6 +232,14 @@ FocusScope {
         contentHeight: rowsColumn.height + Theme.px(48)
         flickableDirection: Flickable.VerticalFlick
         boundsBehavior: Flickable.StopAtBounds
+        interactive: false
+        WheelHandler {
+            target: null
+            onWheel: (event) => {
+                vscroll.stop()
+                page.contentY = Math.max(0, Math.min(page.contentY - event.angleDelta.y, page.contentHeight - page.height))
+            }
+        }
         function scrollToRow(s) {
             const r = root.rowItem(s)
             if (!r)
@@ -232,7 +298,7 @@ FocusScope {
                     leftMargin: Theme.safeX
                     rightMargin: Theme.safeX
                     clip: false
-                    interactive: true // drag / flick sideways with the mouse
+                    interactive: false
                     keyNavigationEnabled: true
                     highlightFollowsCurrentItem: false
                     boundsBehavior: Flickable.StopAtBounds

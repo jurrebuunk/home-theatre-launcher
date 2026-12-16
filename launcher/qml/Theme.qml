@@ -21,6 +21,10 @@ QtObject {
     // cursor hides.
     property double lastPointerMove: 0
     property bool pointerActive: false
+    property bool pointerInside: false
+    property real pointerX: -1      // scene position
+    property real pointerY: -1
+    property bool pointerHold: false // edge scrolling: keep the cursor shown
     function pointerMoved() { return pointerActive && Date.now() - lastPointerMove < 250 }
     function hoverFocus(item) {
         if (item && !item.activeFocus && pointerMoved())

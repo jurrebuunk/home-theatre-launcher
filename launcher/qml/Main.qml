@@ -290,12 +290,15 @@ Window {
         HoverHandler {
             id: pointer
             property point last: Qt.point(-1, -1)
+            onHoveredChanged: Theme.pointerInside = hovered
             onPointChanged: {
                 const p = point.scenePosition
                 if (Math.abs(p.x - last.x) < 1 && Math.abs(p.y - last.y) < 1)
                     return // content moved under a resting pointer
                 const first = last.x < 0
                 last = p
+                Theme.pointerX = p.x
+                Theme.pointerY = p.y
                 if (first)
                     return // where the pointer already was (window shown), not a move
                 Theme.lastPointerMove = Date.now()
@@ -306,7 +309,7 @@ Window {
         Timer {
             id: cursorTimer
             interval: Math.max(1, Theme.layout.cursor ? Theme.layout.cursor.hideAfter : 3) * 1000
-            onTriggered: Theme.pointerActive = false
+            onTriggered: Theme.pointerHold ? restart() : (Theme.pointerActive = false)
         }
         // Over everything while hidden; lets clicks through.
         MouseArea {
