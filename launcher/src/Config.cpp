@@ -373,6 +373,7 @@ bool Config::loadJson(const QByteArray &json)
                 m_errors << where + QStringLiteral(": invalid regex '%1'").arg(re);
         m_apps << a;
     }
+    parseSections(root.value("sections").toArray());
 
     resolveKeys();
     return m_errors.isEmpty();
@@ -527,6 +528,66 @@ const AppSpec *Config::app(const QString &id) const
         if (a.id == id)
             return &a;
     return nullptr;
+}
+
+void Config::parseSections(const QJsonArray &sections)
+{
+    m_sections.clear();
+    QSet<QString> ids, placed;
+    for (const auto &v : sections) {
+        const QJsonObject o = v.toObject();
+        Section s;
+        s.id = o.value("id").toString();
+        s.label = o.value("label").toString();
+        s.apps = toStringList(o.value("apps"));
+        const QString where = QStringLiteral("sections.%1").arg(s.id.isEmpty() ? QStringLiteral("?") : s.id);
+        if (s.id.isEmpty() || ids.contains(s.id))
+            m_errors << where + QStringLiteral(": missing or duplicate id");
+        ids.insert(s.id);
+        if (s.label.isEmpty())
+            m_errors << where + QStringLiteral(": empty label");
+        for (const QString &app : s.apps) {
+            if (!this->app(app))
+                m_errors << where + QStringLiteral(": unknown app '%1'").arg(app);
+            else if (placed.contains(app))
+                m_errors << where + QStringLiteral(": app '%1' is already in another section").arg(app);
+            placed.insert(app);
+        }
+        m_sections << s;
+    }
+}
+
+QVariantList Config::sections() const
+{
+    QVariantList out;
+    QSet<QString> placed;
+    auto indexOf = [this](const QString &id) {
+        for (int i = 0; i < m_apps.size(); ++i)
+            if (m_apps[i].id == id)
+                return i;
+        return -1;
+    };
+    for (const Section &s : m_sections) {
+        QVariantList apps;
+        for (const QString &id : s.apps) {
+            const int i = indexOf(id);
+            if (i >= 0 && !placed.contains(id)) {
+                apps << i;
+                placed.insert(id);
+            }
+        }
+        if (!apps.isEmpty())
+            out << QVariantMap{{"id", s.id}, {"label", s.label}, {"apps", apps}};
+    }
+    QVariantList rest;
+    for (int i = 0; i < m_apps.size(); ++i)
+        if (!placed.contains(m_apps[i].id))
+            rest << i;
+    if (!rest.isEmpty())
+        out << QVariantMap{{"id", QStringLiteral("apps")},
+                           {"label", m_sections.isEmpty() ? QString() : QStringLiteral("Apps")},
+                           {"apps", rest}};
+    return out;
 }
 
 QVariantList Config::appsVariant() const

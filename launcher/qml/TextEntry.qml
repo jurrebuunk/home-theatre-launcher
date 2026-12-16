@@ -18,6 +18,8 @@ FocusScope {
     property bool address: false
     signal submitted(string text)
     signal cancelled()
+    // Left on the first key of a row (search: to the results).
+    signal leftEdge()
 
     property bool reveal: false
     property int row: 2
@@ -84,6 +86,10 @@ FocusScope {
     function moveHorizontal(d) {
         if (onEye)
             return
+        if (d < 0 && col === 0) {
+            leftEdge()
+            return
+        }
         col = Math.max(0, Math.min(rows[row].length - 1, col + d))
     }
     function insert(s) {

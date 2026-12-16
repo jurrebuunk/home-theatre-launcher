@@ -11,7 +11,7 @@ Window {
     color: "transparent"
     title: "Home Theatre"
 
-    // "" (home), "bluetooth", "network", "sound", "moonlight" or "library"
+    // "" (home), "search", "bluetooth", "network", "sound", "moonlight" or "library"
     property string panel: ""
     // The Cfg.apps entry whose game library is open (panel "library")
     property var libraryApp: null
@@ -50,6 +50,29 @@ Window {
             return
         returnIndex = index >= 0 ? index : i
         openPanel("moonlight")
+    }
+    // Search: what was typed on a physical keyboard to start with.
+    property string searchText: ""
+    function openSearch(text) {
+        searchText = text || ""
+        openPanel("search")
+    }
+    // An app picked in search: its library, or launch it (home underneath,
+    // with its tile focused once it is back).
+    function openApp(index) {
+        const a = Cfg.apps[index]
+        if (!a)
+            return
+        returnIndex = index
+        if (a.type === "moonlight")
+            openMoonlight(index)
+        else if (a.type === "library")
+            openLibrary(index)
+        else {
+            panel = ""
+            Life.launch(a.id)
+            Qt.callLater(restoreFocus)
+        }
     }
     function openMoonlightLibrary() { openMoonlight(-1) } // control API
     function openLibrary(index) {
@@ -95,6 +118,11 @@ Window {
             panel = "network"
         else if (debugView === "sound")
             panel = "sound"
+        else if (debugView.startsWith("home-")) {
+            returnIndex = parseInt(debugView.substring(5))
+            Qt.callLater(restoreFocus)
+        } else if (debugView.startsWith("search"))
+            openSearch(debugView.replace(/^search-?/, ""))
         else if (debugView.startsWith("moonlight"))
             panel = "moonlight"
         else if (debugView === "library")
@@ -139,6 +167,7 @@ Window {
             onOpenSound: window.openSound()
             onOpenMoonlight: (index) => window.openMoonlight(index)
             onOpenLibrary: (index) => window.openLibrary(index)
+            onSearchRequested: (text) => window.openSearch(text)
         }
 
         Loader {
@@ -148,6 +177,7 @@ Window {
             visible: !window.overlayMode
             property real fade: 1
             readonly property bool sheet: window.panel === "bluetooth" || window.panel === "sound" || window.panel === "network"
+                                          || window.panel === "search"
             opacity: fade
             transform: Scale {
                 origin.x: panelLoader.width - Theme.sheetInset
@@ -155,11 +185,20 @@ Window {
                 xScale: panelLoader.sheet ? 0.94 + 0.06 * panelLoader.fade : 1
                 yScale: panelLoader.sheet ? 0.94 + 0.06 * panelLoader.fade : 1
             }
-            sourceComponent: window.panel === "bluetooth" ? btComponent
+            sourceComponent: window.panel === "search" ? searchComponent
+                           : window.panel === "bluetooth" ? btComponent
                            : window.panel === "sound" ? soundComponent
                            : window.panel === "moonlight" ? moonlightComponent
                            : window.panel === "library" ? libraryComponent : netComponent
             onLoaded: Qt.callLater(() => { item.forceActiveFocus(); item.focusDefault() })
+        }
+        Component {
+            id: searchComponent
+            SearchView {
+                initialText: window.searchText
+                onCloseRequested: window.closePanel()
+                onOpenApp: (index) => window.openApp(index)
+            }
         }
         Component {
             id: btComponent

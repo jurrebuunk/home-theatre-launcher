@@ -104,6 +104,25 @@ private Q_SLOTS:
         QCOMPARE(c.layout().value("uiScale").toDouble(), 1.25);
     }
 
+    void sections()
+    {
+        Config c;
+        QVERIFY2(c.loadJson(wrap(R"({"id":"a","label":"A","command":["/x"]},{"id":"b","label":"B","command":["/x"]},{"id":"c","label":"C","command":["/x"]})",
+                                 R"("sections":[{"id":"g","label":"Games","apps":["c","a"]}])")),
+                 qPrintable(c.errors().join('\n')));
+        const QVariantList s = c.sections();
+        QCOMPARE(s.size(), 2);
+        QCOMPARE(s[0].toMap().value("label").toString(), QStringLiteral("Games"));
+        QCOMPARE(s[0].toMap().value("apps").toList(), (QVariantList{2, 0}));
+        QCOMPARE(s[1].toMap().value("label").toString(), QStringLiteral("Apps"));
+        QCOMPARE(s[1].toMap().value("apps").toList(), (QVariantList{1}));
+
+        Config plain;
+        QVERIFY(plain.loadJson(wrap(R"({"id":"a","label":"A","command":["/x"]})")));
+        QCOMPARE(plain.sections().size(), 1);
+        QCOMPARE(plain.sections()[0].toMap().value("label").toString(), QString());
+    }
+
     void rejects_data()
     {
         QTest::addColumn<QByteArray>("json");
@@ -144,6 +163,9 @@ private Q_SLOTS:
         QTest::newRow("library dirs") << wrap(R"({"id":"a","label":"A","command":["/x"],"type":"library","library":{"arguments":["{file}"]}})") << "directories and extensions";
         QTest::newRow("library file") << wrap(R"({"id":"a","label":"A","command":["/x"],"type":"library","library":{"directories":["/g"],"extensions":["iso"],"arguments":["-e"]}})") << "{file}";
         QTest::newRow("library relative") << wrap(R"({"id":"a","label":"A","command":["/x"],"type":"library","library":{"directories":["g"],"extensions":["iso"],"arguments":["{file}"]}})") << "absolute";
+        QTest::newRow("section app") << wrap(R"({"id":"a","label":"A","command":["/x"]})", R"("sections":[{"id":"g","label":"Games","apps":["b"]}])") << "unknown app";
+        QTest::newRow("section twice") << wrap(R"({"id":"a","label":"A","command":["/x"]})", R"("sections":[{"id":"g","label":"G","apps":["a"]},{"id":"w","label":"W","apps":["a"]}])") << "another section";
+        QTest::newRow("section label") << wrap(R"({"id":"a","label":"A","command":["/x"]})", R"("sections":[{"id":"g","apps":["a"]}])") << "empty label";
         QTest::newRow("missing icon") << wrap(R"({"id":"a","label":"A","command":["/x"],"icon":"/nonexistent.svg"})") << "does not exist";
     }
     void rejects()

@@ -148,6 +148,7 @@ qt_add_qml_module(home-theatre-launcher
         qml/StreamView.qml
         qml/HostView.qml
         qml/SaveStatesView.qml
+        qml/SearchView.qml
 )
 
 # Icons live at :/icons, :/apps, :/backgrounds and :/glyphs.

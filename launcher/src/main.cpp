@@ -76,7 +76,7 @@ int main(int argc, char *argv[])
                                               "volume, moonlight, moonlight-hosts, moonlight-pair, moonlight-asleep, library, "
                                               "overlay-stream, overlay-stream-stop, overlay-stream-settings, "
                                               "overlay-stream-host, overlay-controllers, overlay-wii, overlay-players, "
-                                              "overlay-saves) to <file> and exit. "
+                                              "overlay-saves, search, search-<text>, home-<app index>) to <file> and exit. "
                                               "Implies --demo."),
                                QStringLiteral("view:file"));
     QCommandLineOption glyphsOpt(QStringLiteral("glyphs"),
@@ -236,6 +236,8 @@ int main(int argc, char *argv[])
             life.debugShow(QStringLiteral("error"), QStringLiteral("android-tv"), QStringLiteral("stop"));
         else if (view == QLatin1String("bluetooth") || view == QLatin1String("pairing") || view == QLatin1String("bt-no-adapter")
                  || view == QLatin1String("sound") || view == QLatin1String("library"))
+            window->setProperty("debugView", view);
+        if (view.startsWith(QLatin1String("search")) || view.startsWith(QLatin1String("home-")))
             window->setProperty("debugView", view);
         if (view == QLatin1String("pairing"))
             bluetooth.demoShowPairing();

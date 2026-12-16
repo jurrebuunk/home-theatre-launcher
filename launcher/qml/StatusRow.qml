@@ -1,11 +1,13 @@
 import QtQuick
 
-// Top-right status: Bluetooth (+ connected count), sound, network — each a
-// round button that opens its menu — and the clock.
+// Top-right status: search, Bluetooth (+ connected count), sound, network —
+// each a round button that opens its menu — and the clock.
 Row {
     id: root
     property alias bluetoothItem: btItem
+    readonly property Item firstItem: searchItem
     property bool onPicture: true
+    signal openSearch()
     signal openBluetooth()
     signal openNetwork()
     signal openSound()
@@ -53,8 +55,21 @@ Row {
     }
 
     StatusButton {
+        id: searchItem
+        label: "Search"
+        KeyNavigation.right: btItem
+        onActivated: root.openSearch()
+        Icon {
+            name: "search"
+            size: Theme.px(30)
+            tint: searchItem.fg
+            anchors.verticalCenter: parent.verticalCenter
+        }
+    }
+    StatusButton {
         id: btItem
         label: "Bluetooth"
+        KeyNavigation.left: searchItem
         KeyNavigation.right: soundItem.visible ? soundItem : netItem
         onActivated: root.openBluetooth()
         Icon {

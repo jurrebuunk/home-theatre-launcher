@@ -259,6 +259,7 @@ let
   configJson = pkgs.writeText "home-theatre-launcher.json" (builtins.toJSON {
     version = 1;
     apps = map appJson cfg.apps;
+    inherit (cfg) sections;
     appearance = {
       inherit (a) colors uiScale safeMargin safeMarginVertical iconSize gap boxArt glyphStyle focus backdrop
         scrim radius sheet motion;
@@ -419,6 +420,27 @@ in
         ]
       '';
       description = "Ordered apps shown as tiles. Any application can be added; nothing is built in.";
+    };
+
+    sections = mkOption {
+      type = types.listOf (types.submodule {
+        options = {
+          id = mkOption { type = types.strMatching "[a-z0-9][a-z0-9-]*"; description = "Section id."; };
+          label = mkOption { type = types.str; description = "Heading above the row."; };
+          apps = mkOption { type = types.listOf types.str; description = "App ids, in order."; };
+        };
+      });
+      default = [ ];
+      example = literalExpression ''
+        [
+          { id = "games"; label = "Games"; apps = [ "moonlight" "wii" ]; }
+          { id = "watch"; label = "Watch"; apps = [ "ziggo" "npo" ]; }
+        ]
+      '';
+      description = ''
+        Rows on home, top to bottom; each row scrolls sideways. Apps not in any
+        section go to a last "Apps" row. Empty: one row with every app.
+      '';
     };
 
     appearance = {
@@ -688,6 +710,11 @@ in
         {
           assertion = lib.length ids == lib.length (lib.unique ids);
           message = "services.home-theatre-launcher.apps: duplicate ids in ${toString ids}";
+        }
+        {
+          assertion = let placed = lib.concatMap (s: s.apps) cfg.sections;
+                      in lib.all (id: lib.elem id ids) placed && lib.length placed == lib.length (lib.unique placed);
+          message = "services.home-theatre-launcher.sections: every app must exist and be in at most one section";
         }
       ] ++ map (app: {
         assertion = lib.hasPrefix "/" (lib.head app.command);
