@@ -112,7 +112,7 @@ Window {
     }
 
     onDebugViewChanged: {
-        if (debugView === "bluetooth" || debugView === "pairing" || debugView === "bt-no-adapter")
+        if (debugView === "bluetooth" || debugView === "bt-no-adapter") // "pairing": the request pops it up
             panel = "bluetooth"
         else if (debugView.startsWith("network"))
             panel = "network"
@@ -269,7 +269,8 @@ Window {
                 item.showHostsRequested.connect(() => { window.pendingHosts = true; Life.home() })
                 const sub = window.debugView.replace(/^overlay-?/, "").replace(/^(stream|wii)-?/, "")
                                             .replace(/^stop$/, "close").replace(/^settings$/, "stream")
-                item.open(sub === "" ? "main" : sub)
+                item.open(window.overlayPage !== "" ? window.overlayPage : sub === "" ? "main" : sub)
+                window.overlayPage = ""
             }
         }
 
@@ -282,6 +283,45 @@ Window {
             anchors.fill: parent
             visible: !Cfg.valid
         }
+    }
+
+    // A device asking to pair or connect: show the prompt right away, with
+    // its choice focused (the Bluetooth sheet, or that page of the in-app
+    // menu over a running app), and close it again once it is answered.
+    property bool pairingPopup: false
+    property string overlayPage: ""
+    readonly property bool btAsking: Object.keys(Bt.request).length > 0 || Object.keys(Bt.pairing).length > 0
+    Connections {
+        target: Bt
+        function onRequestChanged() {
+            if (Object.keys(Bt.request).length === 0)
+                return
+            if (Life.state === "launcher" && Cfg.valid) {
+                if (window.panel === "bluetooth")
+                    return // already on screen
+                window.pairingPopup = true
+                window.openPanel("bluetooth")
+            } else if (Life.state === "running") {
+                if (window.overlayMode) {
+                    if (!overlayLoader.item || overlayLoader.item.page === "bluetooth")
+                        return // already on screen
+                    overlayLoader.item.open("bluetooth")
+                } else {
+                    window.overlayPage = "bluetooth"
+                    Overlay.show()
+                }
+                window.pairingPopup = true
+            }
+        }
+    }
+    onBtAskingChanged: {
+        if (btAsking || !pairingPopup)
+            return
+        pairingPopup = false
+        if (overlayMode)
+            Overlay.close()
+        else if (panel === "bluetooth")
+            closePanel()
     }
 
     // The in-app menu button on home: the focused card's second action.
