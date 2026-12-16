@@ -76,6 +76,8 @@ Item {
     }
     MouseArea {
         anchors.fill: card
+        hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+        onPositionChanged: Theme.hoverFocus(root)
         onClicked: { root.forceActiveFocus(); root.activated() }
     }
 }

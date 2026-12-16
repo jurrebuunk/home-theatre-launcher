@@ -50,7 +50,9 @@ Row {
         }
         MouseArea {
             anchors.fill: parent
-            onClicked: button.activated()
+            hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+            onPositionChanged: Theme.hoverFocus(button)
+            onClicked: { button.forceActiveFocus(); button.activated() }
         }
     }
 

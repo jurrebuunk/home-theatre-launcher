@@ -206,6 +206,8 @@ FocusScope {
     }
     MouseArea {
         anchors.fill: header
+        hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+        onPositionChanged: if (!root.activeFocus && Theme.pointerMoved()) root.focusFirst()
         onClicked: {
             root.focusFirst()
             if (root.kind === "found") root.pairRequested(root.host.address)

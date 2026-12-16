@@ -241,6 +241,7 @@ FocusScope {
                                 border.color: Theme.accent
                                 border.width: modelData.k === "shift" && root.mode === "upper" && !highlighted ? Theme.line(2) : 0
                                 onClicked: { root.row = keyRow.rowIndex; root.col = index; root.onEye = false; root.press(modelData) }
+                                onHovered: { root.row = keyRow.rowIndex; root.col = index; root.onEye = false; cursor.forceActiveFocus() }
                             }
                         }
                     }

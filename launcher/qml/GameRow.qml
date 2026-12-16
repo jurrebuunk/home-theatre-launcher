@@ -74,6 +74,10 @@ FocusScope {
                 running: !!cell.model.running
                 focused: list.activeFocus && cell.ListView.isCurrentItem
                 rowFocused: list.activeFocus
+                onHovered: {
+                    list.currentIndex = cell.index
+                    list.forceActiveFocus()
+                }
                 onActivated: {
                     list.currentIndex = cell.index
                     list.forceActiveFocus()

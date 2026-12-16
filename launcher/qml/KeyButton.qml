@@ -9,6 +9,7 @@ Rectangle {
     property bool highlighted: false
     property bool primary: false
     signal clicked()
+    signal hovered()
 
     readonly property color fg: highlighted || primary ? Theme.onFocus : Theme.heading
 
@@ -34,6 +35,8 @@ Rectangle {
     }
     MouseArea {
         anchors.fill: parent
+        hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+        onPositionChanged: if (!root.highlighted && Theme.pointerMoved()) root.hovered()
         onClicked: root.clicked()
     }
 }

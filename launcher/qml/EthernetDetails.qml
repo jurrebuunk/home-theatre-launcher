@@ -99,6 +99,8 @@ FocusScope {
         MouseArea {
             anchors.fill: parent
             enabled: field.editableField
+            hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+            onPositionChanged: Theme.hoverFocus(field)
             onClicked: { field.forceActiveFocus(); field.activated() }
         }
     }

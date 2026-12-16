@@ -11,6 +11,7 @@ Item {
     property bool focused: activeFocus
     property bool rowFocused: true
     signal activated()
+    signal hovered()
 
     width: Theme.px(Theme.layout.boxArt.width)
     height: card.height + Theme.px(18) + nameLabel.height
@@ -98,6 +99,8 @@ Item {
 
     MouseArea {
         anchors.fill: card
+        hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+        onPositionChanged: if (!root.focused && Theme.pointerMoved()) root.hovered()
         onClicked: root.activated()
     }
 }

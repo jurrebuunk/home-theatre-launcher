@@ -92,7 +92,7 @@ FocusScope {
                 Keys.onPressed: (event) => {
                     if (Theme.isSelect(event.key)) { event.accepted = true; Bt.setPowered(!Bt.powered) }
                 }
-                MouseArea { anchors.fill: parent; onClicked: Bt.setPowered(!Bt.powered) }
+                MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onPositionChanged: Theme.hoverFocus(powerTool); onClicked: { powerTool.forceActiveFocus(); Bt.setPowered(!Bt.powered) } }
             }
         ]
 

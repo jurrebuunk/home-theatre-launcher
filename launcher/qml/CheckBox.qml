@@ -59,6 +59,8 @@ Item {
     }
     MouseArea {
         anchors.fill: parent
+        hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+        onPositionChanged: Theme.hoverFocus(root)
         onClicked: { root.forceActiveFocus(); root.checked = !root.checked; root.toggled() }
     }
 }

@@ -77,6 +77,7 @@ void Config::setDefaults()
                               {"idleClock", 280}, {"idleDate", 48}}},
     };
     m_layout = {
+        {"cursor", QVariantMap{{"hideAfter", 3}}},
         {"uiScale", 1.0}, {"safeMargin", 96}, {"safeMarginVertical", 54},
         {"focus", QVariantMap{{"scale", 1.08}, {"ring", 4}, {"offset", 6}, {"dimRest", 0.55}}},
         {"radius", QVariantMap{{"card", 20}, {"sheet", 28}, {"key", 18}}},

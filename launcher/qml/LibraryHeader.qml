@@ -72,7 +72,12 @@ Item {
                 root.titleActivated()
             }
         }
-        MouseArea { anchors.fill: parent; onClicked: { titlePill.forceActiveFocus(); root.titleActivated() } }
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+            onPositionChanged: Theme.hoverFocus(titlePill)
+            onClicked: { titlePill.forceActiveFocus(); root.titleActivated() }
+        }
     }
     Row {
         id: actionRow

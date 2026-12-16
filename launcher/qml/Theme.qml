@@ -15,6 +15,18 @@ QtObject {
 
     readonly property var layout: Cfg.layout
 
+    // Mouse: Main tracks real pointer moves. Hovering focuses things only
+    // right after the pointer itself moved (not when content scrolls under a
+    // resting pointer); after appearance.cursor.hideAfter idle seconds the
+    // cursor hides.
+    property double lastPointerMove: 0
+    property bool pointerActive: false
+    function pointerMoved() { return pointerActive && Date.now() - lastPointerMove < 250 }
+    function hoverFocus(item) {
+        if (item && !item.activeFocus && pointerMoved())
+            item.forceActiveFocus()
+    }
+
     // Colour
     readonly property color bg: Cfg.colors.bg
     readonly property color sheet: Cfg.colors.sheet

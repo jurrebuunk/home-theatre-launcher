@@ -283,6 +283,36 @@ Window {
             anchors.fill: parent
             visible: !Cfg.valid
         }
+
+        // Mouse: note real pointer moves (Theme.pointerMoved) and hide the
+        // cursor after appearance.cursor.hideAfter seconds without one, so
+        // it is not in the way when the remote or a controller is used.
+        HoverHandler {
+            id: pointer
+            property point last: Qt.point(-1, -1)
+            onPointChanged: {
+                const p = point.scenePosition
+                if (Math.abs(p.x - last.x) < 1 && Math.abs(p.y - last.y) < 1)
+                    return // content moved under a resting pointer
+                last = p
+                Theme.lastPointerMove = Date.now()
+                Theme.pointerActive = true
+                cursorTimer.restart()
+            }
+        }
+        Timer {
+            id: cursorTimer
+            interval: Math.max(1, Theme.layout.cursor ? Theme.layout.cursor.hideAfter : 3) * 1000
+            onTriggered: Theme.pointerActive = false
+        }
+        // Over everything while hidden; lets clicks through.
+        MouseArea {
+            anchors.fill: parent
+            z: 10000
+            visible: !Theme.pointerActive
+            acceptedButtons: Qt.NoButton
+            cursorShape: Qt.BlankCursor
+        }
     }
 
     // A device asking to pair or connect: show the prompt right away, with

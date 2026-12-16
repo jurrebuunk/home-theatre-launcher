@@ -64,6 +64,8 @@ Row {
             }
             MouseArea {
                 anchors.fill: parent
+                hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                onPositionChanged: Theme.hoverFocus(option)
                 onClicked: { option.forceActiveFocus(); root.chosen(modelData.value) }
             }
         }

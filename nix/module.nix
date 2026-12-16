@@ -263,6 +263,7 @@ let
     appearance = {
       inherit (a) colors uiScale safeMargin safeMarginVertical iconSize gap boxArt glyphStyle focus backdrop
         scrim radius sheet motion;
+      cursor = { inherit (a.cursor) hideAfter; };
       tile = { inherit (a.tile) width height; }; # not the renamed tile.focusScale
       background = backgroundJson menuBg;
       fonts = {
@@ -321,6 +322,15 @@ let
     ${b.compositor.extraAutostart}
     ${pkgs.systemd}/bin/systemctl --user restart home-theatre-launcher.service
   '';
+
+  # Cursor theme for labwc (it draws the cursor for clients using
+  # cursor-shape-v1) and for Qt clients that load it themselves.
+  cursorTheme = pkgs.callPackage ./cursors { };
+  cursorEnv = lib.optionalAttrs a.cursor.enable {
+    XCURSOR_THEME = "FlatworkTV";
+    XCURSOR_SIZE = toString a.cursor.size;
+    XCURSOR_PATH = "${cursorTheme}/share/icons:/run/current-system/sw/share/icons";
+  };
 
   rcXml = ''
     <?xml version="1.0"?>
@@ -529,6 +539,11 @@ in
         default = 1.0;
         description = "Multiplier for every size (sizes are px at 1920×1080).";
       };
+      cursor = {
+        enable = opt types.bool true "Use the Flatwork TV cursor theme (round balls) for the session and the launcher.";
+        size = opt pos 96 "Cursor size in px (the theme has 32, 48, 64, 96 and 128).";
+        hideAfter = opt pos 3 "Seconds without mouse movement before the launcher hides the cursor.";
+      };
       safeMargin = opt nonneg 96 "Horizontal safe margin.";
       safeMarginVertical = opt nonneg 54 "Vertical safe margin.";
       tile = {
@@ -733,7 +748,9 @@ in
       XDG_CURRENT_DESKTOP=labwc
       QT_QPA_PLATFORM=wayland
       ${rendererEnv}
+      ${lib.concatStringsSep "\n" (lib.mapAttrsToList (k: v: "${k}=${v}") cursorEnv)}
     '';
+    environment.systemPackages = lib.optional a.cursor.enable cursorTheme;
 
     users.users.${cfg.user} = mkIf cfg.createUser {
       isNormalUser = true;
@@ -822,7 +839,7 @@ in
       environment = {
         QT_QPA_PLATFORM = "wayland";
         XDG_CURRENT_DESKTOP = "labwc";
-      };
+      } // cursorEnv;
       serviceConfig = {
         ExecStart = "${cfg.package}/bin/home-theatre-launcher --config /etc/home-theatre-launcher/config.json";
         Restart = "always";

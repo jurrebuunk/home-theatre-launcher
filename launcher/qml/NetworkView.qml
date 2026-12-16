@@ -159,7 +159,7 @@ FocusScope {
                 Keys.onPressed: (event) => {
                     if (Theme.isSelect(event.key)) { event.accepted = true; Nm.setWifiEnabled(!Nm.wifiEnabled) }
                 }
-                MouseArea { anchors.fill: parent; onClicked: Nm.setWifiEnabled(!Nm.wifiEnabled) }
+                MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onPositionChanged: Theme.hoverFocus(powerTool); onClicked: { powerTool.forceActiveFocus(); Nm.setWifiEnabled(!Nm.wifiEnabled) } }
             }
         ]
 
