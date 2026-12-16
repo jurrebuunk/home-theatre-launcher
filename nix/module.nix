@@ -343,6 +343,11 @@ let
         <!-- A no-op binding stops labwc from loading its default keybinds. -->
         <keybind key="W-F24"><action name="None"/></keybind>
       </keyboard>
+      <libinput>
+        ${lib.concatMapStrings (n: ''
+        <device category="${lib.escapeXML n}"><sendEventsMode>no</sendEventsMode></device>
+        '') b.compositor.ignoredPointerDevices}
+      </libinput>
       <mouse>
         <context name="Root">
           <mousebind button="Right" action="Press"><action name="None"/></mousebind>
@@ -709,6 +714,15 @@ in
         renderer = opt (types.enum [ "auto" "gles2" "vulkan" "pixman" ]) "auto" "wlroots renderer.";
         environment = opt (types.attrsOf types.str) { } "Extra environment for the compositor session.";
         extraAutostart = opt types.lines "" "Shell lines run at session start (e.g. wlr-randr output setup).";
+        ignoredPointerDevices = opt (types.listOf types.str) [
+          "Wireless Controller Touchpad"                          # DualSense / DualShock 4 over Bluetooth
+          "DualSense Wireless Controller Touchpad"                # DualSense over USB
+          "Sony Interactive Entertainment Wireless Controller Touchpad" # DualShock 4 over USB
+        ] ''
+          Input devices (names as in `libinput list-devices`) that do not move
+          the cursor, e.g. controller touchpads. Games that read the device
+          themselves (Moonlight) still get it.
+        '';
       };
     };
 
