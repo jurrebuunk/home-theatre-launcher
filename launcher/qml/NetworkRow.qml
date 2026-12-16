@@ -36,6 +36,12 @@ FocusScope {
         id: header
         width: parent.width
         height: Theme.px(96)
+        // Click opens the row's actions (hover does not: rows would jump).
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+            onClicked: if (!root.activeFocus) root.focusFirst()
+        }
 
         // Signal: all arcs dimmed, the received ones drawn on top.
         Item {

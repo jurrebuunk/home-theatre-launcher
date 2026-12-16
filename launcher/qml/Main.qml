@@ -294,7 +294,10 @@ Window {
                 const p = point.scenePosition
                 if (Math.abs(p.x - last.x) < 1 && Math.abs(p.y - last.y) < 1)
                     return // content moved under a resting pointer
+                const first = last.x < 0
                 last = p
+                if (first)
+                    return // where the pointer already was (window shown), not a move
                 Theme.lastPointerMove = Date.now()
                 Theme.pointerActive = true
                 cursorTimer.restart()

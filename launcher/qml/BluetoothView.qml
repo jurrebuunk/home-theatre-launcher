@@ -40,6 +40,8 @@ FocusScope {
         Qt.callLater(ensureVisible, item)
     }
     function ensureVisible(item) {
+        if (Theme.pointerMoved())
+            return // the mouse moved focus: the list stays put
         if (!item || list.height <= 0)
             return
         const y = item.mapToItem(listColumn, 0, 0).y
@@ -113,7 +115,7 @@ FocusScope {
             clip: true
             contentHeight: listColumn.height
             boundsBehavior: Flickable.StopAtBounds
-            Behavior on contentY { NumberAnimation { duration: Theme.focusMs } }
+            Behavior on contentY { enabled: !list.moving; NumberAnimation { duration: Theme.focusMs } }
 
             Column {
                 id: listColumn

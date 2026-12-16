@@ -124,6 +124,13 @@ FocusScope {
                     }
                     KeyNavigation.up: index > 0 ? slots.itemAt(index - 1) : sheet.backItem
                     KeyNavigation.down: index < slots.count - 1 ? slots.itemAt(index + 1) : null
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: slot.empty ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onPositionChanged: Theme.hoverFocus(slot)
+                        onClicked: { slot.forceActiveFocus(); if (slot.empty) root.pairRequested() }
+                    }
                     Keys.onPressed: (event) => {
                         if (Theme.isSelect(event.key) && slot.empty) {
                             event.accepted = true

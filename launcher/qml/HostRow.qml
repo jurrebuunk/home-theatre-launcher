@@ -207,7 +207,8 @@ FocusScope {
     MouseArea {
         anchors.fill: header
         hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-        onPositionChanged: if (!root.activeFocus && Theme.pointerMoved()) root.focusFirst()
+        // Paired hosts open into actions: click only, or the list would jump.
+        onPositionChanged: if (root.kind !== "paired" && !root.activeFocus && Theme.pointerMoved()) root.focusFirst()
         onClicked: {
             root.focusFirst()
             if (root.kind === "found") root.pairRequested(root.host.address)

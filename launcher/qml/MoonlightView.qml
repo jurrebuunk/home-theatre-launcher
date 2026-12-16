@@ -105,6 +105,8 @@ FocusScope {
         }
     }
     function ensureVisible(item) {
+        if (Theme.pointerMoved())
+            return // the mouse moved focus: the list stays put
         if (!item || hostList.height <= 0)
             return
         const y = item.mapToItem(hostColumn, 0, 0).y

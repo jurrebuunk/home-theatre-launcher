@@ -159,14 +159,37 @@ FocusScope {
     readonly property real firstRowY: sections.length > 1 ? heroColumn.y + heroColumn.height + Theme.px(30)
                                       : height - Theme.px(64) - (rowItem(0) ? rowItem(0).height : 0)
 
+    // Remote / controller: the focused row scrolls to the top of the page.
+    // Mouse: hovering only moves focus; the page and each row are dragged,
+    // flicked or wheeled like a phone screen instead.
+    onFocusedRowChanged: if (!Theme.pointerMoved()) page.scrollToRow(focusedRow)
+
+    Flickable {
+        id: page
+        y: root.firstRowY
+        width: parent.width
+        height: parent.height - y
+        clip: true
+        contentWidth: width
+        contentHeight: rowsColumn.height + Theme.px(48)
+        flickableDirection: Flickable.VerticalFlick
+        boundsBehavior: Flickable.StopAtBounds
+        function scrollToRow(s) {
+            const r = root.rowItem(s)
+            if (!r)
+                return
+            const target = Math.max(0, Math.min(r.y, contentHeight - height))
+            if (Math.abs(target - contentY) > 0.5) {
+                vscroll.to = target
+                vscroll.restart()
+            }
+        }
+        NumberAnimation { id: vscroll; target: page; property: "contentY"; duration: Theme.focusMs; easing.type: Easing.OutCubic }
+
     Column {
         id: rowsColumn
-        x: 0
-        width: parent.width
+        width: page.width
         spacing: root.rowGap
-        y: root.focusedRow <= 0 || !root.rowItem(root.focusedRow) ? root.firstRowY
-           : root.firstRowY - root.rowItem(root.focusedRow).y
-        Behavior on y { NumberAnimation { duration: Theme.focusMs; easing.type: Easing.OutCubic } }
 
         Repeater {
             id: sectionRepeater
@@ -178,9 +201,6 @@ FocusScope {
                 readonly property alias list: list
                 width: rowsColumn.width
                 height: heading.height + (heading.visible ? Theme.px(10) : 0) + list.height
-                // Rows above the focused one scroll away behind the hero.
-                opacity: index < root.focusedRow ? 0 : 1
-                Behavior on opacity { NumberAnimation { duration: Theme.focusMs } }
 
                 // pos < 0: the card this row had last.
                 function focusAt(pos) {
@@ -212,7 +232,7 @@ FocusScope {
                     leftMargin: Theme.safeX
                     rightMargin: Theme.safeX
                     clip: false
-                    interactive: false
+                    interactive: true // drag / flick sideways with the mouse
                     keyNavigationEnabled: true
                     highlightFollowsCurrentItem: false
                     boundsBehavior: Flickable.StopAtBounds
@@ -224,8 +244,9 @@ FocusScope {
                     onCurrentIndexChanged: Qt.callLater(keepInView)
                     onWidthChanged: Qt.callLater(keepInView)
                     function keepInView() {
-                        if (currentIndex < 0 || width <= 0)
-                            return
+                        if (currentIndex < 0 || width <= 0 || Theme.pointerMoved())
+                            return // the mouse moved focus: leave the row where it is
+                        page.scrollToRow(section.index)
                         const cardX = currentIndex * step
                         const visX = cardX - contentX
                         const maxVis = Math.max(Theme.safeX, width - Theme.safeX - 2 * step + spacing)
@@ -276,6 +297,7 @@ FocusScope {
             }
         }
     }
+    } // page
 
     Label {
         visible: root.count === 0

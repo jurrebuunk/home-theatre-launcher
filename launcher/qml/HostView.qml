@@ -55,7 +55,7 @@ FocusScope {
                         iconName: modelData.running ? "play" : ""
                         KeyNavigation.up: index > 0 ? apps.itemAt(index - 1) : sheet.backItem
                         KeyNavigation.down: index < apps.count - 1 ? apps.itemAt(index + 1) : otherRow
-                        onActiveFocusChanged: if (activeFocus) list.contentY = Math.max(0, Math.min(y - list.height / 2, list.contentHeight - list.height))
+                        onActiveFocusChanged: if (activeFocus && !Theme.pointerMoved()) list.contentY = Math.max(0, Math.min(y - list.height / 2, list.contentHeight - list.height))
                         onActivated: Moonlight.switchTo(modelData.id)
                     }
                 }

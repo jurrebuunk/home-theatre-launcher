@@ -104,7 +104,7 @@ FocusScope {
             spacing: Theme.px(20)
             model: root.results
             clip: true
-            interactive: false
+            interactive: true // drag / wheel with the mouse
             keyNavigationEnabled: true
             highlightFollowsCurrentItem: false
             onCountChanged: {
@@ -115,6 +115,8 @@ FocusScope {
             // Keep the focused card and its ring inside the clip.
             onCurrentIndexChanged: Qt.callLater(keepInView)
             function keepInView() {
+                if (Theme.pointerMoved())
+                    return
                 const item = itemAtIndex(currentIndex)
                 if (!item)
                     return
@@ -125,7 +127,7 @@ FocusScope {
                     target = item.y + item.height + pad - height
                 contentY = Math.max(-topMargin, target)
             }
-            Behavior on contentY { NumberAnimation { duration: Theme.focusMs; easing.type: Easing.OutCubic } }
+            Behavior on contentY { enabled: !list.moving; NumberAnimation { duration: Theme.focusMs; easing.type: Easing.OutCubic } }
 
             delegate: FocusScope {
                 id: cell

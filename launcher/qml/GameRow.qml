@@ -33,6 +33,7 @@ FocusScope {
         leftMargin: Theme.safeX
         rightMargin: Theme.safeX
         clip: false
+        interactive: true
         keyNavigationEnabled: true
         highlightFollowsCurrentItem: false
         boundsBehavior: Flickable.StopAtBounds
@@ -42,8 +43,8 @@ FocusScope {
         onCurrentIndexChanged: Qt.callLater(keepInView)
         onWidthChanged: Qt.callLater(keepInView)
         function keepInView() {
-            if (currentIndex < 0 || width <= 0)
-                return
+            if (currentIndex < 0 || width <= 0 || Theme.pointerMoved())
+                return // the mouse moved focus: drag or wheel the row instead
             const cardX = currentIndex * step
             const visX = cardX - contentX
             const maxVis = width - Theme.safeX - 2 * step

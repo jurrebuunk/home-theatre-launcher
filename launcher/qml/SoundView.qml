@@ -41,6 +41,12 @@ FocusScope {
                 readonly property color fg: lit ? Theme.onFocus : Theme.heading
                 Rectangle { anchors.fill: parent; radius: Theme.radiusCard; color: volumeRow.lit ? Theme.focusFill : Theme.raised }
                 FocusFrame {}
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onPositionChanged: Theme.hoverFocus(volumeRow)
+                    onClicked: volumeRow.forceActiveFocus()
+                }
                 Icon {
                     id: volIcon
                     anchors.left: parent.left

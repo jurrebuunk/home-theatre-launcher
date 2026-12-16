@@ -541,7 +541,7 @@ in
       };
       cursor = {
         enable = opt types.bool true "Use the Flatwork TV cursor theme (round balls) for the session and the launcher.";
-        size = opt pos 96 "Cursor size in px (the theme has 32, 48, 64, 96 and 128).";
+        size = opt pos 64 "Cursor size in px (the theme has 32, 48, 64, 96 and 128).";
         hideAfter = opt pos 3 "Seconds without mouse movement before the launcher hides the cursor.";
       };
       safeMargin = opt nonneg 96 "Horizontal safe margin.";
