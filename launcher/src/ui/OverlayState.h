@@ -26,6 +26,9 @@ public:
 
 Q_SIGNALS:
     void openChanged();
+    // The in-app menu button pressed on home (no app running): home uses it
+    // for its second action (continue the last game).
+    void launcherMenu();
 
 private:
     void setOpen(bool open);

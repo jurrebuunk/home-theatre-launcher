@@ -284,6 +284,15 @@ Window {
         }
     }
 
+    // The in-app menu button on home: the focused card's second action.
+    Connections {
+        target: Overlay
+        function onLauncherMenu() {
+            if (window.panel === "" && Life.state === "launcher")
+                home.resume(home.current)
+        }
+    }
+
     Connections {
         target: Life
         function onChanged() {

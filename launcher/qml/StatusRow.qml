@@ -20,8 +20,6 @@ Row {
         id: button
         default property alias content: row.data
         property string label
-        // Drawn as a pill even without focus (search).
-        property bool pill: false
         signal activated()
         activeFocusOnTab: true
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
@@ -35,8 +33,7 @@ Row {
         Rectangle {
             anchors.fill: parent
             radius: height / 2
-            color: button.activeFocus ? Theme.focusFill : button.pill ? Theme.raised : "transparent"
-            opacity: button.activeFocus || !button.pill ? 1 : 0.85
+            color: button.activeFocus ? Theme.focusFill : "transparent"
         }
         FocusFrame { cornerRadius: button.height / 2 }
         Row {
@@ -60,7 +57,6 @@ Row {
     StatusButton {
         id: searchItem
         label: "Search"
-        pill: true
         KeyNavigation.right: btItem
         onActivated: root.openSearch()
         Icon {
@@ -78,7 +74,7 @@ Row {
             text: "Search apps"
         }
     }
-    Item { width: Theme.px(18); height: 1 }
+    Item { width: Theme.px(8); height: 1 }
     StatusButton {
         id: btItem
         label: "Bluetooth"

@@ -14,12 +14,13 @@ Item {
     property real labelGap: Theme.px(22)
     property int scaleOrigin: Item.BottomLeft
     property bool marked: false
+    property bool showLabel: true
     signal activated()
     signal library()
 
     readonly property bool blocked: Life.cleanupIncomplete
     width: cardWidth
-    height: card.height + labelGap + label.height
+    height: showLabel ? card.height + labelGap + label.height : card.height
     z: activeFocus ? 2 : 0
 
     Item {
@@ -56,6 +57,7 @@ Item {
     }
     Label {
         id: label
+        visible: root.showLabel
         anchors.top: card.bottom
         anchors.topMargin: root.labelGap
         x: Theme.px(4)

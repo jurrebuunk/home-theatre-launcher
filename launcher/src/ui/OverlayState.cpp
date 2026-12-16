@@ -34,6 +34,8 @@ void OverlayState::toggle()
 {
     if (m_open)
         close();
+    else if (m_life->state() == LifecycleController::State::Launcher)
+        Q_EMIT launcherMenu();
     else
         show();
 }

@@ -18,8 +18,8 @@ FocusScope {
     readonly property var hero: (Info.revision, heroFor(app, Prefs.recent))
     readonly property string backdrop: hero ? hero.art : ""
 
-    // A on a tile opens the library (or the app); Continue for the last game
-    // is the second pill above, reached by moving up.
+    // A on a tile opens the library (or the app); Menu (or Y) continues the
+    // last game. The hints under the title say which applies.
     function heroFor(a, recent) {
         if (!a)
             return null
@@ -49,7 +49,14 @@ FocusScope {
         else
             Life.launch(a.id)
     }
+    // Menu on home (Overlay.launcherMenu or Qt.Key_Menu): once per press,
+    // although a remote can deliver both.
+    property double lastResume: 0
     function resume(i) {
+        const now = Date.now()
+        if (now - lastResume < 600)
+            return
+        lastResume = now
         const a = Cfg.apps[i]
         const r = Prefs.recent[a.id]
         if (a.type === "moonlight") {
@@ -58,13 +65,6 @@ FocusScope {
         } else if (a.type === "library" && r && r.file) {
             Games.play(a.id, r.file)
         }
-    }
-    function library(i) {
-        const a = Cfg.apps[i]
-        if (a.type === "moonlight")
-            root.openMoonlight(i)
-        else if (a.type === "library")
-            root.openLibrary(i)
     }
 
     // Rows (Cfg.sections): each scrolls sideways and remembers its card;
@@ -87,7 +87,7 @@ FocusScope {
     }
     function focusRow(s) {
         if (s < 0)
-            heroPrimary.forceActiveFocus()
+            status.firstItem.forceActiveFocus()
         else if (s < sections.length && rowItem(s))
             rowItem(s).focusAt(-1)
     }
@@ -111,16 +111,32 @@ FocusScope {
         onOpenBluetooth: root.openBluetooth()
         onOpenNetwork: root.openNetwork()
         onOpenSound: root.openSound()
-        onDownPressed: heroPrimary.forceActiveFocus()
+        onDownPressed: root.focusRow(Math.max(0, root.focusedRow))
     }
 
     // ------------------------------------------------------------ hero
+    // Top left: what the buttons do on the focused card. A opens (or the
+    // library), Menu continues the last game.
+    HintBar {
+        anchors.left: parent.left
+        anchors.leftMargin: Theme.safeX
+        anchors.verticalCenter: status.verticalCenter
+        hints: {
+            if (!root.hero)
+                return []
+            const h = [{ a: "select", t: root.hero.action }]
+            if (root.hero.continueText !== "")
+                h.push({ a: "menu", t: root.hero.continueText })
+            return h
+        }
+    }
+
     Column {
         id: heroColumn
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: Theme.safeX
-        y: root.sections.length > 1 ? Theme.px(150) : Theme.px(220)
+        y: root.sections.length > 1 ? Theme.px(130) : Theme.px(220)
         spacing: Theme.px(24)
         visible: root.hero !== null
         // Just the app's name; the last game shows as the background.
@@ -131,42 +147,16 @@ FocusScope {
             maximumLineCount: 1
             text: root.app ? root.app.label : ""
         }
-        Item { width: 1; height: Theme.px(2) }
-        Row {
-            spacing: Theme.px(16)
-            FlatButton {
-                id: heroPrimary
-                primary: true
-                text: root.hero ? root.hero.action : ""
-                iconName: root.hero ? root.hero.icon : ""
-                KeyNavigation.right: heroContinue.visible ? heroContinue : null
-                Keys.onUpPressed: status.firstItem.forceActiveFocus()
-                Keys.onDownPressed: root.focusRow(0)
-                onActivated: root.primary(root.current)
-            }
-            FlatButton {
-                id: heroContinue
-                visible: root.hero && root.hero.continueText !== ""
-                onPicture: true
-                text: root.hero ? root.hero.continueText : ""
-                iconName: "play"
-                KeyNavigation.left: heroPrimary
-                Keys.onUpPressed: status.firstItem.forceActiveFocus()
-                Keys.onDownPressed: root.focusRow(0)
-                onActivated: root.resume(root.current)
-            }
-        }
     }
 
     // ------------------------------------------------------------ rows
-    readonly property real tileItemHeight: Theme.px(Theme.layout.tile.height) + Theme.px(22) + Theme.px(36)
+    readonly property real tileItemHeight: Theme.px(Theme.layout.tile.height)
     readonly property real lift: Theme.px(Theme.layout.tile.height) * (Theme.focusScale - 1)
     readonly property real rowGap: Theme.px(40)
-    // The focused row sits under the hero; with more rows the next one's
-    // heading and the top of its cards show below it.
-    readonly property real nextPeek: Theme.px(250)
-    readonly property real firstRowY: height - (sections.length > 1 ? nextPeek : Theme.px(64))
-                                      - (rowItem(0) ? rowItem(0).height : 0)
+    // The focused row sits right under the hero; the rows after it fill the
+    // rest of the screen. A single row stays at the bottom.
+    readonly property real firstRowY: sections.length > 1 ? heroColumn.y + heroColumn.height + Theme.px(56)
+                                      : height - Theme.px(64) - (rowItem(0) ? rowItem(0).height : 0)
 
     Column {
         id: rowsColumn
@@ -269,10 +259,17 @@ FocusScope {
                                 list.currentIndex = cell.index // also after a click
                             }
                             onActivated: root.primary(cell.modelData)
-                            onLibrary: root.library(cell.modelData)
+                            showLabel: false
+                            onLibrary: root.resume(cell.modelData)
                         }
                     }
                     Keys.onUpPressed: root.focusRow(section.index - 1)
+                    Keys.onPressed: (event) => {
+                        if (event.key === Qt.Key_Menu) {
+                            event.accepted = true
+                            root.resume(root.current)
+                        }
+                    }
                     Keys.onDownPressed: root.focusRow(section.index + 1)
                 }
             }
