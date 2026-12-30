@@ -26,7 +26,8 @@ private Q_SLOTS:
         QVERIFY(c.selectKeys().contains(Qt::Key_Return));
         QVERIFY(c.backKeys().contains(Qt::Key_Escape));
         const QVariantMap bg = c.layout().value("background").toMap();
-        QCOMPARE(bg.value("type").toString(), QStringLiteral("color"));
+        QCOMPARE(bg.value("type").toString(), QStringLiteral("image"));
+        QCOMPARE(bg.value("image").toString(), QStringLiteral("builtin:lake"));
         QCOMPARE(c.layout().value("boxArt").toMap().value("height").toInt(), 347);
     }
 
@@ -141,14 +142,14 @@ private Q_SLOTS:
         QTest::newRow("key") << wrap({}, R"("behavior":{"input":{"keys":{"select":["Nope"]}}})") << "unknown key";
         QTest::newRow("icon") << wrap(R"({"id":"a","label":"A","command":["/x"],"icon":"rel.svg"})") << "icon";
         QTest::newRow("idle type") << wrap({}, R"("behavior":{"idle":{"background":{"type":"gif"}}})") << "background.type";
-        QTest::newRow("idle image") << wrap({}, R"("behavior":{"idle":{"background":{"type":"image"}}})") << "image is required";
+        QTest::newRow("idle image") << wrap({}, R"("behavior":{"idle":{"background":{"type":"image","image":""}}})") << "image is required";
         QTest::newRow("idle builtin") << wrap({}, R"("behavior":{"idle":{"background":{"type":"image","image":"builtin:nope"}}})") << "unknown builtin background";
         QTest::newRow("idle slideshow") << wrap({}, R"("behavior":{"idle":{"background":{"type":"slideshow"}}})") << "needs images";
         QTest::newRow("idle dim") << wrap({}, R"("behavior":{"idle":{"background":{"dim":2}}})") << "dim";
         QTest::newRow("idle timeout") << wrap({}, R"("behavior":{"idle":{"timeout":0}})") << "idle.timeout";
         QTest::newRow("idle blur") << wrap({}, R"("behavior":{"idle":{"background":{"blur":65}}})") << "idle.background.blur";
         QTest::newRow("menu type") << wrap({}, R"("appearance":{"background":{"type":"gif"}})") << "appearance.background.type";
-        QTest::newRow("menu image") << wrap({}, R"("appearance":{"background":{"type":"image"}})") << "appearance.background.image";
+        QTest::newRow("menu image") << wrap({}, R"("appearance":{"background":{"type":"image","image":""}})") << "appearance.background.image";
         QTest::newRow("menu blur") << wrap({}, R"("appearance":{"background":{"blur":-1}})") << "appearance.background.blur";
         QTest::newRow("box art") << wrap({}, R"("appearance":{"boxArt":{"height":0}})") << "boxArt.height";
         QTest::newRow("save slots") << wrap(R"({"id":"a","label":"A","command":["/x"],"saveStates":{"slots":3}})") << "save and load commands";

@@ -46,6 +46,7 @@ qt_add_library(htl_core STATIC
     src/lifecycle/LifecycleController.cpp src/lifecycle/LifecycleController.h
     src/wayland/ToplevelWatcher.cpp src/wayland/ToplevelWatcher.h
     src/input/InputRouter.cpp src/input/InputRouter.h
+    src/input/KeyAliases.cpp src/input/KeyAliases.h
     src/bluetooth/BluetoothManager.cpp src/bluetooth/BluetoothManager.h
     src/bluetooth/BluezAgent.h
     src/bluetooth/DeviceModel.cpp src/bluetooth/DeviceModel.h
@@ -65,7 +66,13 @@ qt_add_library(htl_core STATIC
     src/library/GameLibrary.cpp src/library/GameLibrary.h
     src/library/SaveStates.cpp src/library/SaveStates.h
     src/library/GameInfo.cpp src/library/GameInfo.h
+    src/media/MprisWatcher.cpp src/media/MprisWatcher.h
+    src/airplay/AirPlayState.cpp src/airplay/AirPlayState.h
+    src/media/MediaArt.cpp src/media/MediaArt.h
     src/state/Prefs.cpp src/state/Prefs.h
+    src/files/MediaFiles.cpp src/files/MediaFiles.h
+    src/files/FileShares.cpp src/files/FileShares.h
+    src/files/GalleryModel.cpp src/files/GalleryModel.h
     "${PROTO_HEADER}" "${PROTO_CODE}"
 )
 target_include_directories(htl_core PUBLIC src "${PROTO_DIR}")
@@ -78,7 +85,8 @@ target_link_libraries(htl_core PUBLIC
 )
 
 qt_add_executable(home-theatre-launcher src/main.cpp)
-target_compile_definitions(home-theatre-launcher PRIVATE HTL_VERSION="${PROJECT_VERSION}")
+set(HTL_FFMPEG "ffmpeg" CACHE STRING "ffmpeg used for video thumbnails")
+target_compile_definitions(home-theatre-launcher PRIVATE HTL_VERSION="${PROJECT_VERSION}" HTL_FFMPEG="${HTL_FFMPEG}")
 target_link_libraries(home-theatre-launcher PRIVATE htl_core)
 
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -99,6 +107,11 @@ qt_add_qml_module(home-theatre-launcher
         qml/Glyph.qml
         qml/HintBar.qml
         qml/AppTile.qml
+        qml/ConfirmSheet.qml
+        qml/AirPlayPin.qml
+        qml/AirPlayNowPlaying.qml
+        qml/FadePicture.qml
+        qml/RunningOverlay.qml
         qml/StatusRow.qml
         qml/HomeView.qml
         qml/TransitionView.qml
@@ -141,6 +154,12 @@ qt_add_qml_module(home-theatre-launcher
         qml/GameHero.qml
         qml/LibraryHeader.qml
         qml/GameRow.qml
+        qml/FastWheel.qml
+        qml/FilesView.qml
+        qml/FilesGallery.qml
+        qml/FilesFolders.qml
+        qml/PhotoViewer.qml
+        qml/MediaTile.qml
         qml/ShaderlessRoundedImage.qml
         qml/PlayerLeds.qml
         qml/ControllersView.qml
@@ -153,13 +172,18 @@ qt_add_qml_module(home-theatre-launcher
 
 # Icons live at :/icons, :/apps, :/backgrounds and :/glyphs.
 foreach(dir icons apps backgrounds)
-    file(GLOB files RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/assets/${dir}" "assets/${dir}/*.svg")
+    file(GLOB files RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/assets/${dir}" "assets/${dir}/*.svg" "assets/${dir}/*.jpg")
     set(full "")
     foreach(f ${files})
         list(APPEND full "assets/${dir}/${f}")
         set_source_files_properties("assets/${dir}/${f}" PROPERTIES QT_RESOURCE_ALIAS "${f}")
     endforeach()
-    qt_add_resources(home-theatre-launcher "htl_${dir}" PREFIX "/${dir}" FILES ${full})
+    # Backgrounds live in the core library: config checks builtin:<name> (tests too).
+    if(dir STREQUAL "backgrounds")
+        qt_add_resources(htl_core "htl_${dir}" PREFIX "/${dir}" FILES ${full})
+    else()
+        qt_add_resources(home-theatre-launcher "htl_${dir}" PREFIX "/${dir}" FILES ${full})
+    endif()
 endforeach()
 set(glyph_files "")
 foreach(f ${HTL_GLYPHS})
@@ -173,7 +197,7 @@ install(TARGETS home-theatre-launcher RUNTIME DESTINATION bin)
 
 if(HTL_BUILD_TESTS)
     enable_testing()
-    foreach(t tst_config tst_lifecycle tst_input tst_network tst_idle tst_sound tst_moonlight tst_library tst_gameinfo)
+    foreach(t tst_config tst_lifecycle tst_input tst_network tst_idle tst_sound tst_moonlight tst_library tst_gameinfo tst_files)
         qt_add_executable(${t} tests/${t}.cpp)
         target_link_libraries(${t} PRIVATE htl_core Qt6::Test)
         add_test(NAME ${t} COMMAND ${t})

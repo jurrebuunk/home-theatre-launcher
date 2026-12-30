@@ -19,6 +19,7 @@ public:
     void stopUnit(Bus bus, const QString &name, Done done) override;
     void killUnit(Bus bus, const QString &name, int signal) override;
     void resetFailed(Bus bus, const QString &name) override;
+    void freezeUnit(Bus bus, const QString &name, bool frozen) override;
     void unitState(Bus bus, const QString &name, StateCb cb) override;
     void listActiveUnits(Bus bus, const QString &pattern, ListCb cb) override;
     void watch(Bus bus, const QString &name) override;

@@ -243,6 +243,18 @@ void SystemdBackend::resetFailed(Bus bus, const QString &name)
     connection(bus).call(msg, QDBus::Block, 5000);
 }
 
+void SystemdBackend::freezeUnit(Bus bus, const QString &name, bool frozen)
+{
+    QDBusMessage msg = managerCall(frozen ? QStringLiteral("FreezeUnit") : QStringLiteral("ThawUnit"));
+    msg << name;
+    auto *w = new QDBusPendingCallWatcher(connection(bus).asyncCall(msg, 10000), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [name, frozen](QDBusPendingCallWatcher *w) {
+        w->deleteLater();
+        if (w->isError())
+            qWarning("%s %s: %s", frozen ? "freeze" : "thaw", qPrintable(name), qPrintable(w->error().message()));
+    });
+}
+
 void SystemdBackend::unitState(Bus bus, const QString &name, StateCb cb)
 {
     const QString path = unitPath(name);

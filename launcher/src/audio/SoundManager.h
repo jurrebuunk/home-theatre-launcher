@@ -3,6 +3,8 @@
 #include <QObject>
 #include <QStringList>
 #include <QTimer>
+#include <QHash>
+#include <QSet>
 #include <QVariantList>
 
 class Config;
@@ -53,6 +55,11 @@ public:
     Q_INVOKABLE void setVolume(int percent);
     Q_INVOKABLE void step(int direction); // +1 / -1 by the configured step
     Q_INVOKABLE void toggleMute();
+    // Mute every stream of a systemd unit's processes (a suspended app), also
+    // streams it opens later; false gives them back their sound.
+    void setUnitMuted(const QString &unit, bool muted);
+    // Pure helper (unit tested): sink-input index → owning process id.
+    static QHash<int, qint64> parseSinkInputs(const QByteArray &json);
 
     // Pure helpers (unit tested)
     static QList<Sink> parseSinks(const QByteArray &json, const QVariantMap &labels, const QStringList &hidden);
@@ -66,6 +73,11 @@ Q_SIGNALS:
 
 private:
     void refresh();
+    void applyUnitMutes();
+    QSet<QString> m_mutedUnits;
+    QSet<int> m_mutedInputs; // the streams this launcher muted
+    QTimer m_inputs;
+    bool m_inputsConnected = false;
     void apply(const QList<Sink> &sinks, const QString &defaultSink);
     void run(const QStringList &args, std::function<void(int, const QByteArray &)> done = {});
     void subscribe();

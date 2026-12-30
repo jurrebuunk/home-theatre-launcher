@@ -46,11 +46,18 @@ QImage IconProvider::requestImage(const QString &id, QSize *size, const QSize &r
 
     QByteArray svg = source(name);
     if (svg.isEmpty()) {
-        // Raster app icons (png/jpg) are drawn as-is.
-        const QString path = name.startsWith(QLatin1String("file/")) ? name.mid(4) : name;
+        // Raster app icons (png/jpg) are drawn as-is; photo backgrounds cover the target.
+        const bool background = name.startsWith(QLatin1String("background/"));
+        const QString path = background ? QStringLiteral(":/backgrounds/%1.jpg").arg(name.mid(11))
+                           : name.startsWith(QLatin1String("file/")) ? name.mid(4) : name;
         QImage raster(path);
-        if (!raster.isNull())
+        if (!raster.isNull() && background) {
+            img = raster.scaled(target, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+            img = img.copy((img.width() - target.width()) / 2, (img.height() - target.height()) / 2,
+                           target.width(), target.height());
+        } else if (!raster.isNull()) {
             img = raster.scaled(target, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        }
     } else {
         if (!color.isEmpty()) {
             const QByteArray hex = "#" + color.toLatin1();

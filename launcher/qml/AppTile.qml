@@ -4,6 +4,9 @@ import QtQuick
 // Focused: accent fill and the focus ring (no grow).
 // Search uses it smaller (cardWidth / cardHeight); `marked` outlines the
 // result that Open starts.
+// A suspended app (still running behind home): the whole card darkens, a
+// soft light rises from its bottom-left corner behind a pause mark and the
+// title — the game, what its player plays (MPRIS), or "Suspended".
 Item {
     id: root
     property var app
@@ -16,8 +19,25 @@ Item {
     property bool showLabel: true
     signal activated()
     signal library()
+    signal closeRequested()
 
     readonly property bool blocked: Life.cleanupIncomplete
+    readonly property var suspendedEntry: {
+        const list = Life.suspended
+        for (let i = 0; i < list.length; ++i)
+            if (root.app && list[i].id === root.app.id)
+                return list[i]
+        return null
+    }
+    readonly property string runningTitle: {
+        const e = root.suspendedEntry
+        if (!e)
+            return ""
+        if (e.title !== "")
+            return e.title
+        const m = (Mpris.revision, Mpris.forApp(e.id))
+        return m.title || "Suspended"
+    }
     width: cardWidth
     height: showLabel ? card.height + labelGap + label.height : card.height
     z: activeFocus ? 2 : 0
@@ -50,6 +70,14 @@ Item {
             boxWidth: Math.min(card.width - Theme.px(64), Math.round(size * 1.9))
             tint: root.activeFocus ? Theme.onFocus : root.blocked ? Theme.faint : Theme.accent
         }
+        RunningOverlay {
+            visible: root.suspendedEntry !== null
+            readonly property real scaleBy: Math.min(1, root.cardHeight / Theme.px(Theme.layout.tile.height))
+            // Focused, it says what OK does.
+            text: root.activeFocus ? "Resume" : root.runningTitle
+            textSize: Theme.px(32) * scaleBy
+            margin: Theme.px(28) * scaleBy
+        }
     }
     Label {
         id: label
@@ -72,6 +100,9 @@ Item {
         } else if (Theme.isAlt(event.key) && (root.app.type === "moonlight" || root.app.type === "library")) {
             event.accepted = true
             root.library()
+        } else if (event.key === Qt.Key_Delete && root.suspendedEntry !== null) { // X / Square, not a typed x
+            event.accepted = true
+            root.closeRequested()
         }
     }
     MouseArea {

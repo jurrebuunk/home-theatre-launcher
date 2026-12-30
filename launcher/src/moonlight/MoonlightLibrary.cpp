@@ -110,6 +110,7 @@ MoonlightLibrary::MoonlightLibrary(const Config *config, LifecycleController *li
         const QString uuid = m_quitHost;
         const QString app = m_quitApp;
         m_quitHost.clear();
+        m_quitUntil.insert(uuid, QDateTime::currentMSecsSinceEpoch() + 45000);
         if (m_hosts.isEmpty())
             reload();
         const int next = m_switchApp;
@@ -134,6 +135,38 @@ MoonlightLibrary::MoonlightLibrary(const Config *config, LifecycleController *li
                     }
         });
     });
+
+    connect(m_life, &LifecycleController::resumeRemoteRequested, this, [this](const QString &id, const QVariantMap &s) {
+        if (id == m_appId)
+            resumeSession(s);
+    });
+    connect(m_life, &LifecycleController::closeRemoteRequested, this, [this](const QString &id, const QVariantMap &s) {
+        if (id == m_appId)
+            closeOnHost(s);
+    });
+    connect(this, &MoonlightLibrary::hostsChanged, this, &MoonlightLibrary::checkSuspended);
+    connect(this, &MoonlightLibrary::appsChanged, this, &MoonlightLibrary::checkSuspended);
+    // A stream that ended here (lost, crashed, suspended): ask the host soon what still runs.
+    connect(m_life, &LifecycleController::changed, this, [this] {
+        const bool streaming = m_life->state() == LifecycleController::State::Running && m_life->appId() == m_appId;
+        if (m_wasStreaming && !streaming && !m_demo)
+            QTimer::singleShot(3000, this, [this] { refreshAll(); });
+        m_wasStreaming = streaming;
+    });
+    // What runs on the hosts decides whether the stream shows as running on
+    // home and the sleep screen, wherever the game was started from.
+    m_suspendCheck.setInterval(30000);
+    connect(&m_suspendCheck, &QTimer::timeout, this, [this] {
+        if (m_life->state() == LifecycleController::State::Running && m_life->appId() == m_appId)
+            return; // streaming: nothing to check
+        if (m_hosts.isEmpty())
+            reload();
+        refreshAll();
+    });
+    if (!demo && !m_appId.isEmpty()) {
+        m_suspendCheck.start();
+        QTimer::singleShot(8000, this, [this] { if (m_hosts.isEmpty()) reload(); refreshAll(); });
+    }
 
     if (!demo) {
         m_net = new QNetworkAccessManager(this);
@@ -771,6 +804,76 @@ void MoonlightLibrary::quitOnHost(const QString &uuid, std::function<void(bool)>
             }
             cancel();
         });
+}
+
+void MoonlightLibrary::resumeSession(const QVariantMap &s)
+{
+    if (m_life->state() != LifecycleController::State::Launcher)
+        return;
+    QStringList args{QStringLiteral("stream"), s.value("host").toString(), s.value("appName").toString()};
+    args += m_streamArgs;
+    if (m_prefs)
+        args += m_prefs->streamArguments();
+    applyMoonlightSettings();
+    m_life->launchSession(m_appId, args, s);
+}
+
+void MoonlightLibrary::closeOnHost(const QVariantMap &s)
+{
+    const QString uuid = s.value("host").toString();
+    const QString app = s.value("appName").toString();
+    if (m_demo) {
+        Q_EMIT stopped(app, s.value("hostName").toString());
+        return;
+    }
+    if (m_hosts.isEmpty())
+        reload();
+    m_quitUntil.insert(uuid, QDateTime::currentMSecsSinceEpoch() + 45000);
+    quitOnHost(uuid, [this, uuid, app](bool ok) {
+        const HostState *h = state(uuid);
+        const QString name = h ? h->conf.name : QString();
+        if (ok)
+            Q_EMIT stopped(app, name);
+        else
+            setMessage(QStringLiteral("Couldn’t quit %1 on %2").arg(app, name));
+    });
+}
+
+void MoonlightLibrary::checkSuspended()
+{
+    if (m_demo || m_appId.isEmpty())
+        return;
+    // Only once both serverinfo steps are done: the running game is known then.
+    auto settled = [](const HostState *h) { return h && !h->busy && h->state == QLatin1String("online"); };
+    QVariantMap entry;
+    for (const QVariant &v : m_life->suspendedVariant())
+        if (v.toMap().value("id").toString() == m_appId && v.toMap().value("remote").toBool())
+            entry = v.toMap();
+    if (!entry.isEmpty()) {
+        const QVariantMap s = entry.value("session").toMap();
+        const HostState *h = state(s.value("host").toString());
+        if (settled(h) && h->currentGame != s.value("appId").toInt())
+            m_life->dropRemote(m_appId); // ended there, or another game runs now (picked up below)
+        else
+            return;
+    }
+    if (m_life->isSuspended(m_appId))
+        return;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    for (const HostState &h : std::as_const(m_hosts)) {
+        if (!h.conf.paired() || !settled(&h) || h.currentGame == 0 || now < m_quitUntil.value(h.conf.uuid))
+            continue;
+        for (const Moonlight::App &a : h.apps)
+            if (a.id == h.currentGame) {
+                QString art;
+                if (const QString p = artPath(h.conf.uuid, a.id); !p.isEmpty())
+                    art = QUrl::fromLocalFile(p).toString();
+                m_life->addRemote(m_appId, {{"host", h.conf.uuid}, {"hostName", h.conf.name}, {"appId", a.id},
+                                            {"appName", a.name}, {"art", art},
+                                            {"readyTitle", QStringLiteral(" - Moonlight$")}, {"startTimeout", 60}});
+                return;
+            }
+    }
 }
 
 void MoonlightLibrary::stopPlaying()

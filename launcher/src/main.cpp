@@ -5,6 +5,7 @@
 #include "idle/IdleMonitor.h"
 #include "notify/Notifier.h"
 #include "input/InputRouter.h"
+#include "input/KeyAliases.h"
 #include "lifecycle/BusNameWatcher.h"
 #include "lifecycle/Fakes.h"
 #include "lifecycle/LifecycleController.h"
@@ -12,6 +13,11 @@
 #include "library/GameLibrary.h"
 #include "library/SaveStates.h"
 #include "library/GameInfo.h"
+#include "media/MediaArt.h"
+#include "files/FileShares.h"
+#include "files/GalleryModel.h"
+#include "media/MprisWatcher.h"
+#include "airplay/AirPlayState.h"
 #include "state/Prefs.h"
 #include "moonlight/MoonlightLibrary.h"
 #include "network/NetworkSettings.h"
@@ -76,7 +82,8 @@ int main(int argc, char *argv[])
                                               "volume, moonlight, moonlight-hosts, moonlight-pair, moonlight-asleep, library, "
                                               "overlay-stream, overlay-stream-stop, overlay-stream-settings, "
                                               "overlay-stream-host, overlay-controllers, overlay-wii, overlay-players, "
-                                              "overlay-saves, search, search-<text>, home-<app index>) to <file> and exit. "
+                                              "overlay-saves, search, search-<text>, home-<app index>, home-suspended, "
+                                              "home-suspended-<app index>, home-ask, idle-playing, idle-suspended) to <file> and exit. "
                                               "Implies --demo."),
                                QStringLiteral("view:file"));
     QCommandLineOption glyphsOpt(QStringLiteral("glyphs"),
@@ -142,6 +149,13 @@ int main(int argc, char *argv[])
     games.setPrefs(&prefs);
     SaveStates saves(&config, &life, &overlay, &prefs, demo);
     GameInfo gameInfo(&config, demo);
+    MprisWatcher mpris(demo);
+    AirPlayState airplay(config.app(QStringLiteral("airplay")) != nullptr && !demo);
+    MediaArt mediaArt(&config, demo);
+    FileShares files(&config);
+    GalleryModel::setShares(&files);
+    qmlRegisterType<GalleryModel>("HomeTheatre.Files", 1, 0, "GalleryModel");
+    QObject::connect(&life, &LifecycleController::muteRequested, &sound, &SoundManager::setUnitMuted);
     input.setSwapButtons(prefs.swapAB());
     if (demo)
         input.setDemoControllers({QVariantMap{{"player", 1}, {"name", "Xbox Wireless Controller"}, {"glyphs", "xbox"},
@@ -155,6 +169,9 @@ int main(int argc, char *argv[])
     QObject::connect(&moonlight, &MoonlightLibrary::stopped, &notifier, [&notifier](const QString &app, const QString &host) {
         notifier.notify({{"icon", "stop"}, {"title", host.isEmpty() ? QStringLiteral("Stopped %1").arg(app)
                                                                     : QStringLiteral("Stopped %1 on %2").arg(app, host)}});
+    });
+    QObject::connect(&life, &LifecycleController::suspendedExited, &notifier, [&notifier](const QString &label) {
+        notifier.notify({{"icon", "stop"}, {"title", QStringLiteral("%1 stopped").arg(label)}});
     });
     sound.setBatteryLookup([&bluetooth](const QString &address) { return bluetooth.batteryForAddress(address); });
 
@@ -191,6 +208,11 @@ int main(int argc, char *argv[])
     QQuickWindow::setDefaultAlphaBuffer(true);
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("icon"), new IconProvider);
+    engine.addImageProvider(QStringLiteral("thumb"), new ThumbnailProvider(QStringLiteral(HTL_FFMPEG)));
+    engine.addImageProvider(QStringLiteral("photo"), new PhotoProvider);
+    QObject::connect(&life, &LifecycleController::changed, &life, [&life] {
+        ThumbnailProvider::setPaused(life.state() != LifecycleController::State::Launcher);
+    });
     QQmlContext *ctx = engine.rootContext();
     ctx->setContextProperty(QStringLiteral("Cfg"), &config);
     ctx->setContextProperty(QStringLiteral("Life"), &life);
@@ -206,6 +228,14 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("Prefs"), &prefs);
     ctx->setContextProperty(QStringLiteral("Saves"), &saves);
     ctx->setContextProperty(QStringLiteral("Info"), &gameInfo);
+    ctx->setContextProperty(QStringLiteral("Mpris"), &mpris);
+    ctx->setContextProperty(QStringLiteral("AirPlay"), &airplay);
+    // AirPlay music: no video window counts, even one UxPlay left open.
+    QObject::connect(&airplay, &AirPlayState::changed, &life, [&] {
+        life.setOptionalWindowAllowed(airplay.mode() != QLatin1String("audio"));
+    });
+    ctx->setContextProperty(QStringLiteral("MediaArt"), &mediaArt);
+    ctx->setContextProperty(QStringLiteral("Files"), &files);
     ctx->setContextProperty(QStringLiteral("Clock"), &clock);
     ctx->setContextProperty(QStringLiteral("Input"), &input);
     ctx->setContextProperty(QStringLiteral("Control"), &control);
@@ -237,7 +267,8 @@ int main(int argc, char *argv[])
         else if (view == QLatin1String("bluetooth") || view == QLatin1String("pairing") || view == QLatin1String("bt-no-adapter")
                  || view == QLatin1String("sound") || view == QLatin1String("library"))
             window->setProperty("debugView", view);
-        if (view.startsWith(QLatin1String("search")) || view.startsWith(QLatin1String("home-")))
+        if (view.startsWith(QLatin1String("search")) || view.startsWith(QLatin1String("home-"))
+            || view.startsWith(QLatin1String("files")))
             window->setProperty("debugView", view);
         if (view == QLatin1String("pairing"))
             bluetooth.demoShowPairing();
@@ -245,9 +276,47 @@ int main(int argc, char *argv[])
             networkSettings.demoShow(view);
             window->setProperty("debugView", view);
         }
+        if (view.startsWith(QLatin1String("home-suspended"))) {
+            life.debugSuspend(QStringLiteral("moonlight"),
+                              {{"host", "demo-gaming"}, {"hostName", "Gaming PC"}, {"appId", 4},
+                               {"appName", "Ember Coast"}, {"art", "image://icon/background/boxart-ember-coast"}},
+                              true);
+            life.debugSuspend(QStringLiteral("android-tv"), {}, false);
+            mpris.demoPlay({{"appId", "android-tv"}, {"title", "Night Drive"}, {"artist", "Hollow Peaks"}});
+            const QString index = view.mid(int(qstrlen("home-suspended-")));
+            window->setProperty("debugView", QStringLiteral("home-") + (index.isEmpty() ? QStringLiteral("0") : index));
+        }
+        if (view == QLatin1String("home-ask")) {
+            life.debugSuspend(QStringLiteral("moonlight"),
+                              {{"host", "demo-gaming"}, {"hostName", "Gaming PC"}, {"appId", 4},
+                               {"appName", "Ember Coast"}, {"art", "image://icon/background/boxart-ember-coast"}},
+                              true);
+            life.launchSession(QStringLiteral("wii"), {QStringLiteral("/demo/Wii/Harbor Kart.rvz")},
+                               {{"appName", "Harbor Kart"}, {"file", "/demo/Wii/Harbor Kart.rvz"}});
+            window->setProperty("debugView", QStringLiteral("home-1"));
+        }
+        if (view == QLatin1String("idle-playing") || view == QLatin1String("idle-suspended")) {
+            life.debugSuspend(QStringLiteral("moonlight"),
+                              {{"host", "demo-gaming"}, {"hostName", "Gaming PC"}, {"appId", 4},
+                               {"appName", "Ember Coast"}, {"art", "image://icon/background/boxart-ember-coast"}},
+                              true);
+            life.debugSuspend(QStringLiteral("wii"),
+                              {{"appName", "Harbor Kart"}, {"file", "/demo/Wii/Harbor Kart.rvz"},
+                               {"art", "image://icon/background/boxart-harbor-kart"}},
+                              false);
+        }
+        if (view == QLatin1String("idle-suspended"))
+            idle.enter();
+        if (view == QLatin1String("idle-playing")) {
+            mpris.demoPlay({{"appId", "android-tv"}, {"title", "Night Drive"}, {"artist", "Hollow Peaks"},
+                            {"album", "Low Light"}, {"art", "image://icon/background/boxart-ember-coast"},
+                            {"lengthMs", 245000}, {"positionMs", 134000}});
+            mediaArt.demoSet(QStringLiteral("artist-name"), QStringLiteral("Hollow Peaks"),
+                             QStringLiteral("image://icon/background/dusk"));
+        }
         if (view.startsWith(QLatin1String("idle"))) {
             if (view == QLatin1String("idle-image"))
-                idle.setBackground({{"type", "image"}, {"image", "builtin:mountains"}, {"dim", 0.0}});
+                idle.setBackground({{"type", "image"}, {"image", "builtin:lake"}, {"dim", 0.0}});
             idle.enter();
         }
         window->setProperty("inlineIndicators", true);
@@ -259,6 +328,30 @@ int main(int argc, char *argv[])
         if (view.startsWith(QLatin1String("moonlight"))) {
             moonlight.demoShow(view);
             window->setProperty("debugView", view);
+        }
+        if (view.startsWith(QLatin1String("airplay")) || view == QLatin1String("home-airplay")) {
+            const QVariantMap song{{"appId", "airplay"}, {"title", "Tidewater"}, {"artist", "The Low Hours"},
+                                   {"album", "Night Ferry"}, {"art", "image://icon/background/dusk"},
+                                   {"lengthMs", 245000}, {"positionMs", 64000}};
+            if (view == QLatin1String("airplay-pin")) {
+                airplay.debugSet(QStringLiteral("pin"), {}, QStringLiteral("iPhone"), QStringLiteral("7302"));
+            } else if (view == QLatin1String("airplay-music")) {
+                airplay.debugSet(QStringLiteral("playing"), QStringLiteral("audio"), QStringLiteral("iPhone"), {});
+                life.debugShow(QStringLiteral("running"), QStringLiteral("airplay"), {});
+                mpris.demoPlay(song);
+            } else if (view == QLatin1String("airplay-ask")) {
+                life.debugShow(QStringLiteral("running"), QStringLiteral("moonlight"), {});
+                life.debugSession({{"host", "demo-gaming"}, {"hostName", "Gaming PC"}, {"appId", 4},
+                                   {"appName", "Ember Coast"}, {"art", "image://icon/background/boxart-ember-coast"}});
+                airplay.debugSet(QStringLiteral("playing"), QStringLiteral("mirror"), QStringLiteral("iPhone"), {});
+                window->setProperty("debugView", QStringLiteral("overlay-airplay"));
+                overlay.show();
+            } else if (view == QLatin1String("home-airplay")) {
+                life.debugSuspend(QStringLiteral("airplay"), {}, false);
+                airplay.debugSet(QStringLiteral("playing"), QStringLiteral("audio"), QStringLiteral("iPhone"), {});
+                mpris.demoPlay(song);
+                window->setProperty("debugView", QStringLiteral("home-airplay"));
+            }
         }
         if (view.startsWith(QLatin1String("overlay"))) {
             window->setProperty("debugView", view);
@@ -274,7 +367,8 @@ int main(int argc, char *argv[])
             overlay.show();
         }
         window->show();
-        QTimer::singleShot(1200, &app, [window, file] {
+        const int shotDelay = qEnvironmentVariableIntValue("HTL_SHOT_DELAY");
+        QTimer::singleShot(shotDelay > 0 ? shotDelay : 1200, &app, [window, file] {
             const QImage img = window->grabWindow();
             if (!img.save(file)) {
                 qCritical() << "cannot write" << file;
@@ -302,16 +396,27 @@ int main(int argc, char *argv[])
     const int backKey = config.backKeys().value(0, Qt::Key_Escape);
     QObject::connect(&input, &InputRouter::navigate, &windowController,
                      [&](int action) { windowController.injectNavigation(action, selectKey, backKey); });
-    QObject::connect(&input, &InputRouter::homeRequested, &life, &LifecycleController::home);
+    // Home: suspend the app in front where it may be (like a console), else close it.
+    QObject::connect(&input, &InputRouter::homeRequested, &life, &LifecycleController::goHome);
+    windowController.setIdle(&idle);
+    windowController.setCursorShield(qobject_cast<QQuickWindow *>(window->property("cursorShield").value<QObject *>()));
     QObject::connect(&control, &ControlService::openBluetoothRequested, window,
                      [window] { QMetaObject::invokeMethod(window, "openBluetooth"); });
     QObject::connect(&control, &ControlService::openNetworkRequested, window,
                      [window] { QMetaObject::invokeMethod(window, "openNetwork"); });
+    QObject::connect(&control, &ControlService::openAppRequested, window, [window, &config](const QString &id) {
+        for (int i = 0; i < config.apps().size(); ++i)
+            if (config.apps().at(i).id == id)
+                QMetaObject::invokeMethod(window, "openApp", Q_ARG(QVariant, i));
+    });
     QObject::connect(&control, &ControlService::openMoonlightRequested, window,
                      [window] { QMetaObject::invokeMethod(window, "openMoonlightLibrary"); });
 
     // Idle screen: only over the launcher itself; any input (window or evdev) wakes it.
     window->installEventFilter(&idle);
+    // Remote keyboards: M / X / Y stand in for Menu / X / Y.
+    KeyAliases keyAliases;
+    window->installEventFilter(&keyAliases);
     QObject::connect(&input, &InputRouter::activity, &idle, &IdleMonitor::activity);
     QObject::connect(&input, &InputRouter::homeRequested, &idle, &IdleMonitor::activity);
     QObject::connect(&bluetooth, &BluetoothManager::requestChanged, &idle, &IdleMonitor::activity);
@@ -350,5 +455,6 @@ int main(int argc, char *argv[])
     }
     network.start();
     sound.start();
+    mpris.start();
     return app.exec();
 }

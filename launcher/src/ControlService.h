@@ -22,6 +22,8 @@ class ControlService : public QObject
     Q_PROPERTY(bool Idle READ idle SCRIPTABLE true)
     Q_PROPERTY(bool OverlayOpen READ overlayOpen SCRIPTABLE true)
     Q_PROPERTY(int Volume READ volume SCRIPTABLE true)
+    // "id title" per suspended app, newest first ("remote" appended for a stream on its host).
+    Q_PROPERTY(QStringList Suspended READ suspended SCRIPTABLE true)
 
 public:
     ControlService(LifecycleController *life, NetworkSettings *network, IdleMonitor *idle, OverlayState *overlay,
@@ -33,6 +35,7 @@ public:
     bool idle() const;
     bool overlayOpen() const;
     int volume() const;
+    QStringList suspended() const;
     void setSound(SoundManager *sound, Notifier *notifier) { m_sound = sound; m_notifier = notifier; }
     void setMoonlight(MoonlightLibrary *moonlight) { m_moonlight = moonlight; }
 
@@ -42,6 +45,13 @@ public Q_SLOTS:
     Q_SCRIPTABLE void OpenBluetooth();
     Q_SCRIPTABLE void OpenNetwork();
     Q_SCRIPTABLE void EnterIdle();
+    // The remote's power button: the sleep screen, over the app in front if one
+    // runs (it plays, mutes or freezes as when suspended); waking returns to it.
+    Q_SCRIPTABLE void Sleep();
+    // Leave the app in front running and go home.
+    Q_SCRIPTABLE void Suspend();
+    Q_SCRIPTABLE void Resume(const QString &id);
+    Q_SCRIPTABLE void CloseSuspended(const QString &id);
     // In-app menu over the running app (ignored on the launcher); e.g. for a compositor keybind.
     Q_SCRIPTABLE void ToggleOverlay();
     // Sound: "name label" per output, the current one marked with "*"
@@ -82,6 +92,8 @@ Q_SIGNALS:
     void openBluetoothRequested();
     void openNetworkRequested();
     void openMoonlightRequested();
+    // Launch of an app that opens a screen in the launcher (Files): the window opens it.
+    void openAppRequested(const QString &id);
 
 private:
     LifecycleController *m_life;

@@ -28,9 +28,21 @@ FocusScope {
         gameModel.clear()
         for (const g of games)
             gameModel.append({ name: g.name, path: g.path, art: g.art || Info.info("wii", g.name, g.path).art || "",
-                               own: g.art || "", running: false })
+                               own: g.art || "", running: g.path === root.suspendedFile })
         const i = games.findIndex(g => g.path === keep)
         row.currentIndex = games.length > 0 ? Math.max(0, i) : -1
+    }
+    // The game of this library that is suspended (still running), if any.
+    readonly property string suspendedFile: {
+        const list = Life.suspended
+        for (let i = 0; i < list.length; ++i)
+            if (root.app && list[i].id === root.app.id)
+                return (list[i].session && list[i].session.file) || ""
+        return ""
+    }
+    onSuspendedFileChanged: {
+        for (let i = 0; i < gameModel.count; ++i)
+            gameModel.setProperty(i, "running", gameModel.get(i).path === suspendedFile)
     }
     function play(i) {
         if (root.app && i >= 0 && i < gameModel.count)

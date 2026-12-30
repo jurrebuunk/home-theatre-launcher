@@ -110,6 +110,7 @@ FocusScope {
         }
 
         Flickable {
+            FastWheel {}
             id: list
             anchors.fill: parent
             clip: true

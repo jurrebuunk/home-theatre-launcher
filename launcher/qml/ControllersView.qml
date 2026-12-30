@@ -29,6 +29,7 @@ FocusScope {
         onBackRequested: root.closeRequested()
 
         Flickable {
+            FastWheel {}
             anchors.fill: parent
             contentHeight: column.height
             clip: true

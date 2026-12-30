@@ -4,6 +4,8 @@
 #include <QFile>
 #include <QImage>
 #include <QTemporaryDir>
+#include "media/MediaArt.h"
+#include "media/MprisWatcher.h"
 #include <QTest>
 #include <QUrl>
 
@@ -11,6 +13,41 @@ class TestGameInfo : public QObject
 {
     Q_OBJECT
 private Q_SLOTS:
+    void mediaArtPicksExactArtist()
+    {
+        const QByteArray json = R"({"artists":[
+            {"id":"wrong","name":"Hollow Peak","score":100},
+            {"id":"right","name":"Hollow Peaks","score":97},
+            {"id":"alias","name":"Other","score":95,"aliases":[{"name":"HOLLOW PEAKS"}]}]})";
+        QCOMPARE(MediaArt::pickArtist(json, "hollow peaks"), QStringLiteral("right"));
+        QCOMPARE(MediaArt::pickArtist(json, "Nobody"), QString());
+        QCOMPARE(MediaArt::pickArtist(R"({"artists":[{"id":"x","name":"Nobody","score":40}]})", "Nobody"), QString());
+    }
+    void mediaArtPicksMostLiked()
+    {
+        const QByteArray json = R"({"artistbackground":[{"url":"a.jpg","likes":"2"},{"url":"b.jpg","likes":"9"}],
+                                    "moviebackground":[{"url":"m.jpg","likes":"0"}]})";
+        QCOMPARE(MediaArt::pickFanart(json, "artist"), QStringLiteral("b.jpg"));
+        QCOMPARE(MediaArt::pickFanart(json, "movie"), QStringLiteral("m.jpg"));
+        QCOMPARE(MediaArt::pickFanart(json, "tv"), QString());
+    }
+    void mprisAppFromCgroup()
+    {
+        QCOMPARE(MprisWatcher::appIdFromCgroup(
+                     "0::/user.slice/user-1000.slice/user@1000.service/app.slice/htl-app-ziggo-go.service\n"),
+                 QStringLiteral("ziggo-go"));
+        QCOMPARE(MprisWatcher::appIdFromCgroup("0::/user.slice/user-1000.slice/session-2.scope"), QString());
+    }
+    void mprisMetadata()
+    {
+        const QVariantMap m = MprisWatcher::parseMetadata({{"xesam:title", "Night Drive"},
+                                                           {"xesam:artist", QStringList{"Hollow Peaks", "Guest"}},
+                                                           {"mpris:length", qlonglong(245000000)},
+                                                           {"mpris:artUrl", "https://example.org/a.jpg"}});
+        QCOMPARE(m.value("title").toString(), QStringLiteral("Night Drive"));
+        QCOMPARE(m.value("artist").toString(), QStringLiteral("Hollow Peaks, Guest"));
+        QCOMPARE(m.value("lengthMs").toLongLong(), 245000);
+    }
     void disabledByDefault()
     {
         const Config config;

@@ -125,7 +125,7 @@ in
     behavior.internet.interface = "eth0";
     behavior.moonlight.refreshSeconds = 3;
     behavior.idle.timeout = 120;
-    behavior.idle.background = { type = "slideshow"; images = [ "builtin:mountains" "builtin:living-room" ]; interval = 8; dim = 0.25; };
+    behavior.idle.background = { type = "slideshow"; images = [ "builtin:lake" "builtin:dusk" ]; interval = 8; dim = 0.25; };
     apps = [
       ((self.lib.apps.moonlight { inherit pkgs; }) // {
         command = [ "${fakeMoonlight}" ];
@@ -155,13 +155,27 @@ in
         systemUnits = [ "htl-demo-container.service" ];
         ready.window.appId = "htl-demo-android";
       }
+      # Real web apps in the web runner (Chromium: no DRM video, so Ziggo's
+      # streams do not play here, but its pages and the navigation do).
+      {
+        id = "ziggo-go";
+        label = "Ziggo GO";
+        type = "web";
+        web.url = "https://www.ziggogo.tv/";
+      }
+      {
+        id = "npo-start";
+        label = "NPO Start";
+        type = "web";
+        web.url = "https://npo.nl/start";
+      }
     ];
   };
 
   virtualisation.vmVariant = {
     virtualisation = {
-      memorySize = 3072;
-      cores = 2;
+      memorySize = 4096;
+      cores = 4;
       resolution = { x = 1920; y = 1080; };
       # Software rendering in the guest, so it runs on any host (QEMU from
       # this flake cannot load the host's OpenGL driver). Blur and rounded

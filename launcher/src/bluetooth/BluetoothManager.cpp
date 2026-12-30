@@ -1,4 +1,6 @@
 #include "BluetoothManager.h"
+#include <QFile>
+#include <QDir>
 
 #include "BluezAgent.h"
 #include "Config.h"
@@ -36,6 +38,10 @@ BluetoothManager::BluetoothManager(const Config *config, bool demo, QObject *par
     m_pairingTimeout = bt.value("pairingTimeout").toInt();
     m_capability = bt.value("agentCapability").toString();
     m_preferredAdapter = bt.value("adapter").toString();
+    m_kernelBatteryTimer.setInterval(60000);
+    connect(&m_kernelBatteryTimer, &QTimer::timeout, this, &BluetoothManager::pollKernelBatteries);
+    if (!demo)
+        m_kernelBatteryTimer.start();
 
     auto lookup = [this](const QString &p) { return m_devices.value(p); };
     m_paired = new DeviceModel(lookup, this);
@@ -188,6 +194,7 @@ void BluetoothManager::onInterfacesAdded(const QDBusObjectPath &path, const Inte
     if (interfaces.contains(kDevice))
         m_devices[p].insert(interfaces.value(kDevice));
     if (interfaces.contains(kBattery)) {
+        m_devices[p].insert(QStringLiteral("BluezBattery"), true);
         m_devices[p].insert(QStringLiteral("Battery"), interfaces.value(kBattery).value(QStringLiteral("Percentage")).toInt());
         Q_EMIT batteryChanged(p, m_devices[p].value(QStringLiteral("Battery")).toInt());
     }
@@ -226,7 +233,14 @@ void BluetoothManager::onPropertiesChanged(const QString &iface, const QVariantM
         && changed.value(QStringLiteral("Connected")).toBool() != m_devices[p].value(QStringLiteral("Connected")).toBool()) {
         const bool connected = changed.value(QStringLiteral("Connected")).toBool();
         m_devices[p].insert(QStringLiteral("Connected"), connected);
+        if (!connected && !m_devices[p].value(QStringLiteral("BluezBattery")).toBool())
+            m_devices[p].remove(QStringLiteral("Battery"));
         Q_EMIT connectionChanged(p, connected);
+        // The kernel's battery appears a moment after the controller connects.
+        if (connected && !m_demo) {
+            QTimer::singleShot(3000, this, &BluetoothManager::pollKernelBatteries);
+            QTimer::singleShot(15000, this, &BluetoothManager::pollKernelBatteries);
+        }
     }
     QVariantMap *target = nullptr;
     if (iface == kAdapter && m_adapterProps.contains(p))
@@ -263,6 +277,61 @@ QVariantMap BluetoothManager::deviceInfo(const QString &path) const
     const QString name = deviceName(path);
     return {{"name", name}, {"kind", DeviceModel::kindForIcon(d.value(QStringLiteral("Icon")).toString(), name)},
             {"battery", d.value(QStringLiteral("Battery"), -1)}, {"connected", d.value(QStringLiteral("Connected")).toBool()}};
+}
+
+int BluetoothManager::kernelCapacity(const QString &capacity, const QString &level)
+{
+    bool ok = false;
+    const int c = capacity.trimmed().toInt(&ok);
+    if (ok && c >= 0 && c <= 100)
+        return c;
+    static const QHash<QString, int> levels{{"Full", 100}, {"High", 80}, {"Normal", 50}, {"Low", 20}, {"Critical", 5}};
+    return levels.value(level.trimmed(), -1);
+}
+
+QString BluetoothManager::uniqFromUevent(const QByteArray &uevent)
+{
+    for (const QByteArray &line : uevent.split('\n'))
+        if (line.startsWith("HID_UNIQ="))
+            return QString::fromLatin1(line.mid(9)).trimmed().toUpper();
+    return {};
+}
+
+void BluetoothManager::pollKernelBatteries()
+{
+    auto read = [](const QString &file) {
+        QFile f(file);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    };
+    QHash<QString, int> byAddress;
+    const QDir dir(m_powerSupplyDir);
+    for (const QString &name : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::System)) {
+        const QString base = dir.filePath(name);
+        if (QString::fromLatin1(read(base + QStringLiteral("/scope"))).trimmed() != QLatin1String("Device"))
+            continue;
+        const QString address = uniqFromUevent(read(base + QStringLiteral("/device/uevent")));
+        const int percent = kernelCapacity(QString::fromLatin1(read(base + QStringLiteral("/capacity"))),
+                                           QString::fromLatin1(read(base + QStringLiteral("/capacity_level"))));
+        if (!address.isEmpty() && percent >= 0)
+            byAddress.insert(address, percent);
+    }
+    bool any = false;
+    for (auto it = m_devices.begin(); it != m_devices.end(); ++it) {
+        QVariantMap &d = it.value();
+        if (d.value(QStringLiteral("BluezBattery")).toBool())
+            continue;
+        const QString address = d.value(QStringLiteral("Address")).toString().toUpper();
+        if (!byAddress.contains(address))
+            continue;
+        const int percent = byAddress.value(address);
+        if (d.value(QStringLiteral("Battery"), -1).toInt() == percent)
+            continue;
+        d.insert(QStringLiteral("Battery"), percent);
+        Q_EMIT batteryChanged(it.key(), percent);
+        any = true;
+    }
+    if (any)
+        rebuild();
 }
 
 int BluetoothManager::batteryForAddress(const QString &address) const

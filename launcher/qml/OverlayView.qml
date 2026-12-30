@@ -2,9 +2,9 @@ import QtQuick
 
 // In-app menu over a running app: the app keeps running behind one dim
 // layer; a sheet on the right shows what is playing, the session actions
-// (for a game Keep playing / Stop playing, for a stream also Disconnect;
-// for any other app or web page Resume / Stop application) and a grid of
-// quick settings that open their menus.
+// (Keep playing — Continue for an app that is not a game —, Suspend when the
+// app may keep running behind home, and Close) and a grid of quick settings
+// that open their menus.
 FocusScope {
     id: root
     // main | close | controllers | players | sound | network | bluetooth | stream | host | saves
@@ -16,8 +16,10 @@ FocusScope {
     readonly property bool stream: !!Life.session.host
     // A game (stream or library) is "played"; anything else is an application.
     readonly property bool game: stream || app.type === "library"
-    readonly property string resumeText: game ? "Keep playing" : "Resume"
-    readonly property string stopText: game ? "Stop playing" : "Stop application"
+    readonly property bool airplay: Life.appId === "airplay"
+    readonly property string resumeText: game ? "Keep playing"
+                                       : airplay && AirPlay.mode !== "audio" ? "Keep watching" : "Continue"
+    readonly property string stopText: "Close"
     readonly property var app: Cfg.apps.find(a => a.id === Life.appId) || ({})
     readonly property bool hasSaves: (app.saveSlots || 0) > 0
     readonly property bool hasPlayers: (app.players || 0) > 0
@@ -71,6 +73,8 @@ FocusScope {
         }
         else if (page === "close")
             confirmClose.forceActiveFocus()
+        else if (page === "airplay")
+            (AirPlay.state === "pin" ? airplayNotNow : airplayShow).forceActiveFocus()
         else if (subLoader.item) {
             subLoader.item.forceActiveFocus()
             subLoader.item.focusDefault()
@@ -114,14 +118,14 @@ FocusScope {
     // ---------------------------------------------------------------- main
     readonly property var sessionActions: {
         const a = [{ key: "play", label: resumeText, icon: "play" }]
-        if (stream)
-            a.push({ key: "disconnect", label: "Disconnect", icon: "link-off" })
+        if (Life.canSuspend)
+            a.push({ key: "suspend", label: "Suspend", icon: "pause" })
         a.push({ key: "stop", label: stopText, icon: "power", danger: true })
         return a
     }
     function act(key) {
         if (key === "play") root.dismiss()
-        else if (key === "disconnect") Life.home()
+        else if (key === "suspend") Life.suspend()
         else if (key === "stop") { returnTo = "stop"; go("close") }
     }
     readonly property var quick: {
@@ -350,7 +354,7 @@ FocusScope {
         visible: root.page === "close"
         focus: visible
         sheetWidth: Theme.px(780)
-        title: "Stop " + Life.appLabel + "?"
+        title: "Close " + Life.appLabel + "?"
         onBackRequested: root.go("main")
         Column {
             width: parent.width
@@ -361,8 +365,8 @@ FocusScope {
                 role: "body"
                 font.pixelSize: Theme.px(28)
                 text: root.stream ? Life.appLabel + " quits on " + (Life.session.hostName || "the host")
-                                    + ". Disconnect instead leaves it running there."
-                                  : root.game ? Life.appLabel + " stops and you return home. Progress you have not saved is lost."
+                                    + (Life.canSuspend ? ". Suspend instead leaves it running there." : ".")
+                                  : root.game ? Life.appLabel + " closes and you return home. Progress you have not saved is lost."
                                   : Life.appLabel + " closes and you return home."
             }
             Row {
@@ -386,11 +390,72 @@ FocusScope {
         }
     }
 
+    // ---------------------------------------------------------------- AirPlay asks
+    // A phone starts AirPlay while another app runs: show it (that app is
+    // suspended, or closed if it cannot be) or not now (the phone is dropped).
+    // A new phone's PIN shows here too.
+    signal airplayAccepted()
+    signal airplayDeclined()
+    Sheet {
+        visible: root.page === "airplay"
+        focus: visible
+        sheetWidth: Theme.px(780)
+        backButton: false
+        title: AirPlay.state === "pin" ? (AirPlay.device || "iPhone") + " wants to connect"
+             : (AirPlay.device || "iPhone") + (AirPlay.mode === "audio" ? " wants to play music" : " wants to mirror")
+        hints: [{ a: "select", t: "Select" }, { a: "back", t: "Not now" }]
+        onBackRequested: root.airplayDeclined()
+        Column {
+            width: parent.width
+            spacing: Theme.px(30)
+            Label {
+                visible: AirPlay.state === "pin"
+                anchors.horizontalCenter: parent.horizontalCenter
+                role: "code"
+                font.pixelSize: Theme.px(120)
+                font.letterSpacing: Theme.px(36)
+                leftPadding: Theme.px(36)
+                text: AirPlay.pin
+            }
+            Label {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                role: "body"
+                font.pixelSize: Theme.px(28)
+                text: AirPlay.state === "pin" ? "Type this code on the " + (AirPlay.device || "iPhone") + ". It won’t be asked again."
+                    : Life.canSuspend ? Life.appLabel + " will be suspended, as when you go home. Resume it from its card."
+                    : Life.appLabel + " closes first."
+            }
+            Column {
+                width: parent.width
+                spacing: Theme.px(14)
+                FlatButton {
+                    id: airplayShow
+                    visible: AirPlay.state !== "pin"
+                    width: parent.width
+                    height: Theme.px(76)
+                    text: "Show " + (AirPlay.device || "iPhone")
+                    iconName: "play"
+                    KeyNavigation.down: airplayNotNow
+                    onActivated: root.airplayAccepted()
+                }
+                FlatButton {
+                    id: airplayNotNow
+                    width: parent.width
+                    height: Theme.px(76)
+                    text: "Not now"
+                    KeyNavigation.up: airplayShow
+                    onActivated: root.airplayDeclined()
+                }
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- menus
     Loader {
         id: subLoader
         anchors.fill: parent
-        active: root.page !== "main" && root.page !== "close"
+        active: root.page !== "main" && root.page !== "close" && root.page !== "airplay"
         sourceComponent: {
             switch (root.page) {
             case "bluetooth": return btPage

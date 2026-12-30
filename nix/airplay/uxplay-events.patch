@@ -1,0 +1,107 @@
+diff -ru a/renderers/video_renderer.c b/renderers/video_renderer.c
+--- a/renderers/video_renderer.c	2026-12-28 01:11:04.489098513 +0100
++++ b/renderers/video_renderer.c	2026-12-28 01:11:04.508782648 +0100
+@@ -545,7 +545,9 @@
+ 	    return true;    /* window still not found */
+         }
+     }
+-    if (fullscreen) {
++    /* home-theatre-launcher: only an X11 window can be made full screen here
++     * (waylandsink takes fullscreen=true); without one this was a NULL deref. */
++    if (fullscreen && use_x11 && renderer->gst_window && renderer->gst_window->window) {
+          set_fullscreen(renderer->gst_window, &fullscreen);
+     }
+ #endif
+diff -ru a/uxplay.cpp b/uxplay.cpp
+--- a/uxplay.cpp	2026-12-28 00:46:37.042719247 +0100
++++ b/uxplay.cpp	2026-12-28 00:49:08.544955285 +0100
+@@ -2115,6 +2115,17 @@
+ 
+ //to be simplified
+ 
++/* home-theatre-launcher: one machine-readable line per event on stdout */
++static void htl_event(const char *fmt, ...) {
++    va_list ap;
++    va_start(ap, fmt);
++    fputs("@htl ", stdout);
++    vfprintf(stdout, fmt, ap);
++    fputc('\n', stdout);
++    fflush(stdout);
++    va_end(ap);
++}
++
+ extern "C" void video_reset(void *cls, reset_type_t type) {
+     switch (type) {
+     case RESET_TYPE_NOHOLD:
+@@ -2176,6 +2187,7 @@
+ }
+ 
+ extern "C" int video_set_codec(void *cls, video_codec_t codec) {
++    htl_event("mirror");
+     bool video_is_h265 = (codec == VIDEO_CODEC_H265);
+     if (mux_to_file) {
+         mux_renderer_choose_video_codec(video_is_h265);
+@@ -2187,6 +2199,7 @@
+ }
+ 
+ extern "C" void display_pin(void *cls, char *pin) {
++    htl_event("pin %s", pin);
+     int margin = 10;
+     int spacing = 3;
+     char *image = create_pin_display(pin, margin, spacing);
+@@ -2224,6 +2237,7 @@
+ 
+ extern "C" void conn_init (void *cls) {
+     open_connections++;
++    htl_event("conns %d", open_connections);
+     LOGD("Open connections: %i", open_connections);
+     //video_renderer_update_background(1);
+ }
+@@ -2231,6 +2245,7 @@
+ extern "C" void conn_destroy (void *cls) {
+     //video_renderer_update_background(-1);
+     open_connections--;
++    htl_event("conns %d", open_connections);
+     LOGD("Open connections: %i", open_connections);
+     if (open_connections == 0) {
+         remote_clock_offset = 0;
+@@ -2252,6 +2267,7 @@
+ }
+ 
+ extern "C" void conn_reset (void *cls, int reason) {
++    htl_event("reset %d", reason);
+     switch (reason) {
+     case 1:
+         LOGI("*** ERROR lost connection with client (network problem?)");
+@@ -2273,6 +2289,7 @@
+ 
+ extern "C" void report_client_request(void *cls, char *deviceid, char * model, char *name, bool * admit) {
+     LOGI("connection request from %s (%s) with deviceID = %s\n", name, model, deviceid);
++    htl_event("request %s\t%s", model, name);
+     if (restrict_clients) {
+         *admit = check_client(deviceid);
+         if (*admit == false) {
+@@ -2440,6 +2457,7 @@
+ extern "C" void audio_get_format (void *cls, unsigned char *ct, unsigned short *spf, bool *usingScreen, bool *isMedia, uint64_t *audioFormat) {
+     unsigned char type;
+     LOGI("ct=%d spf=%d usingScreen=%d isMedia=%d  audioFormat=0x%lx",*ct, *spf, *usingScreen, *isMedia, (unsigned long) *audioFormat);
++    htl_event("audio %d %d", *usingScreen ? 1 : 0, *isMedia ? 1 : 0);
+     switch (*ct) {
+     case 2:
+         type = 0x20;
+@@ -2501,6 +2519,7 @@
+     rtptime = *curr;
+     rtptime_end = *end;
+     display_progress(rtptime_start, rtptime, rtptime_end);
++    htl_event("progress %u %u %u", rtptime_start, rtptime, rtptime_end);
+ }
+ 
+ extern "C" void audio_set_metadata(void *cls, const void *buffer, int buflen) {
+@@ -2596,6 +2615,7 @@
+     relaunch_video = true;
+     preserve_connections = true;
+     LOGI("********************on_video_play: location = %s*** start position %f ********************", url.c_str(), start_position);
++    htl_event("video");
+     video_reset(cls, RESET_TYPE_ON_VIDEO_PLAY);
+ }
+ 

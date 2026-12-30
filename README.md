@@ -20,12 +20,17 @@ What is in it:
   library, Continue (up, right) resumes its last game.
 - **Game streaming** (Moonlight): the games of your paired PCs as box art,
   Wake-on-LAN, host discovery and pairing; the in-app menu knows it is a
-  stream (Disconnect, Stop playing on the host, switch to another game of the
+  stream (Suspend, Close on the host, switch to another game of the
   PC, stream resolution / frame rate / bitrate / statistics and Reconnect).
 - **Game libraries** (e.g. Dolphin for the Wii): game files as box art, player
   slots with lights and battery, and **save states** from the in-app menu.
 - **In-app menu** over a running app: session actions and a grid of quick
   settings (controllers, sound, network, Bluetooth, …), each opening its sheet.
+- **Suspend**, like a console: Home leaves an app running behind home (still
+  playing, muted or frozen, per app), its card says so, A resumes it and X
+  closes it from home. One game at a time where apps say so.
+- **Sleep** from anywhere (the remote's power button), with what plays
+  (MPRIS: Spotify, a browser, …) and a fanart.tv background on the sleep screen.
 - **Controllers**: players in order with battery, Swap A / B, controller as
   mouse for streams.
 - Bluetooth, Network (Ethernet details, Wi-Fi with an on-screen keyboard),
@@ -173,7 +178,7 @@ never also launches something.
 | `behavior.idle.background.type` | uses |
 |---|---|
 | `color` (default) | `color` (default: the page background) |
-| `image` | `image`: a path, or `builtin:mountains` (the landscape from the design) |
+| `image` | `image`: a path, or `builtin:lake` or `builtin:dusk` (bundled photos; home and idle use them when nothing is set) |
 | `slideshow` | `images` and/or `directory`, `interval`, `fadeMs` (cross-fade), `shuffle` |
 | `video` | `video` (path or URL, looped), `muted` |
 
@@ -212,12 +217,68 @@ warning; `tile.focusScale`, `focusWidth`, `fonts.serif` and
 
 While an app runs, a short press of Guide / PS (or `KEY_HOMEPAGE` on a
 remote) opens a sheet over it: what is playing and for how long, the clock,
-**Keep playing** and **Close app** (or, for a stream, **Disconnect** and
-**Stop playing**), and quick settings that open their own sheets:
+**Keep playing** (**Continue** for apps), **Suspend** and **Close**, and quick
+settings that open their own sheets:
 Controllers (or the player slots), Save / Load state, Sound, Network,
 Bluetooth and, for a stream, Stream and Host. The app keeps running behind a
-dim layer. Holding the button still returns straight home. The menu never
-opens on the launcher itself.
+dim layer. Holding the button returns straight home (suspending the app
+where it may be). The menu never opens on the launcher itself.
+
+### Suspend and sleep
+
+Home (or **Suspend** in the in-app menu) leaves the app running instead of
+closing it. Its card on home darkens with a pause mark and the title (the
+game, the track its player reports, or *Suspended*); A (or Menu on a library)
+resumes it where it was, **X** closes it from home (games ask first). A
+suspended stream is the game still running on the PC: the local client closes
+and resuming reconnects. Per app:
+
+```nix
+apps = [ {
+  # …
+  suspend = {
+    enable = true;           # false: the app can only be closed
+    whileSuspended = "play"; # play (with sound) | mute | freeze (no CPU, resumes on the frame)
+    exclusive = "game";      # one running app per group: starting another asks, then closes it
+  };
+} ];
+behavior.suspend.max = 3;   # starting a 4th asks to close the oldest suspended app
+```
+
+The presets set `mute` + `game` for Moonlight, `freeze` + `game` for Dolphin
+and `play` for Waydroid; web apps keep the default (`play`). A frozen unit is
+paused with systemd's cgroup freezer; a muted one has every PipeWire stream of
+its processes muted, also streams it opens later. While apps are suspended the
+launcher takes the controllers on home, so they do not react to them. If a
+suspended app exits by itself, its card goes back to normal with a
+notification; after a launcher restart suspended apps are adopted again.
+
+**Sleep** (`nl.jurrebuunk.HomeTheatre1.Sleep`, bound to a remote's power
+button) shows the sleep screen straight over the app in front, which stays
+in front: while asleep it plays, mutes or freezes as `whileSuspended` says
+(a stream stays connected, muted). Any button wakes it straight back into
+the app. The sleep screen lists every running app (what plays biggest) and
+is darker than home (`behavior.idle.scrim`, default home's scrim + 0.12).
+The automatic idle screen still only appears on home.
+
+While something plays, the sleep (and idle) screen shows its title, artist,
+art and progress bottom right. This comes from MPRIS on the session bus, so
+it works for Spotify, browsers playing video, mpv and most players (not for
+Android apps inside Waydroid). With `behavior.scraper.fanartKeyFile` the
+screen behind it is the artist's (MusicBrainz → fanart.tv) or, with
+`tmdbKeyFile`, the film's or show's background; else the art blurred, a
+suspended app's sleep backdrop, then `behavior.idle.background`.
+`behavior.idle.nowPlaying = { enable; fanart; }` turns either off.
+
+An app can bring its own backdrop to home and the sleep screen:
+
+```nix
+backdrop = {
+  image = ./living-room.jpg;     # or only:
+  fanart.tv = 81189;             # fanart.tv art of a title you pick (movie = "tt…"; artist = "<mbid>")
+  on = [ "home" "sleep" ];
+};
+```
 
 ```nix
 behavior.overlay = {
@@ -329,6 +390,42 @@ own keys (Shift+F*n* saves, F*n* loads) with wtype:
 
 When the game exits, the row is back with that game selected.
 
+### Photos and files
+
+`type = "files"` makes a tile for shares on the network: WebDAV, SMB or NFS,
+each with its own login, always read only. A share with `gallery.enable`
+opens on a gallery in time sections (month, year, day or event); the dates
+come from folder names (`gallery.sections`), file names and EXIF. Any share
+also has a folder view. Photos of every common kind open, iPhone ones
+included (HEIC, Live Photos with their MOV, ProRAW), as do RAW files,
+AVIF, JPEG XL and videos (MP4, MOV, MKV, …). Other files show greyed out at
+the end of a folder; they do not open (`onlyMedia = true` on a share leaves
+them out).
+
+```nix
+apps = [{
+  id = "photos";
+  label = "Photos";
+  type = "files";
+  icon = "material:folder-fill";
+  files.shares = [
+    {
+      id = "nas";
+      webdav.url = "https://nas.lan/dav";
+      credentialsFile = "/var/lib/home-theatre-launcher/shares/nas.cred"; # username=… password=…, root 600
+      gallery = { enable = true; folders = [ "Pictures/Gallery" ]; };
+    }
+    { id = "media"; smb = { host = "nas.lan"; share = "media"; }; }
+  ];
+}];
+```
+
+Remote keys: next to OK, Back and Home, the letters on a remote's keyboard
+stand in for controller buttons: M is Menu, X is X (close), Y is Y; in
+Files S starts a slideshow, I shows info, F the folders and G the gallery of
+a folder. The mouse wheel works anywhere on a page; on home one notch moves
+one row.
+
 ### Moonlight
 
 An app with `type = "moonlight"` (the `lib.apps.moonlight` preset sets it)
@@ -350,8 +447,8 @@ opens a library instead of starting moonlight-qt's own interface:
 - **Pairing:** shows a PIN to enter on the PC (Sunshine's web UI or GeForce
   Experience) while moonlight-qt pairs in the background.
 - **In-app menu during a stream:** shows the game and the PC and offers
-  **Stop playing**, which ends the stream *and* quits the game on the PC, or
-  **Disconnect**, which leaves the game running there to resume later.
+  **Close**, which ends the stream *and* quits the game on the PC, or
+  **Suspend**, which leaves the game running there to resume later.
   **Stream** sets resolution, frame rate, bitrate and on-screen statistics
   (they apply from the next connection; **Reconnect** restarts the stream now).
   **Host** switches to another game of the PC (quitting the current one
@@ -384,6 +481,8 @@ behavior.scraper = {
   enable = true;
   language = "en"; # Wikipedia language for game descriptions; Steam uses English
   # steamGridDbKeyFile = "/run/secrets/steamgriddb-api-key";
+  # fanartKeyFile = "/run/secrets/fanart-api-key"; # sleep screen backgrounds (see Suspend and sleep)
+  # tmdbKeyFile = "/run/secrets/tmdb-api-key";     # … for films and shows
 };
 ```
 
@@ -473,7 +572,7 @@ Each entry in `apps` accepts these fields:
 | `type` | `app` (default), `moonlight` (the tile opens the game streaming library), `library` (a row of game files) or `web` (a page in the web runner, `web.url`) |
 | `streamArguments` | Moonlight only: extra `moonlight stream` options |
 | `id`, `label`, `description`, `icon` | identity; `icon` is `material:<name>` (any [Material Symbol](https://fonts.google.com/icons)), `builtin:stream` / `tv` / `android` / `android-tv` / `wii` / `gamepad` / `desktop` / `cast` / `music` / `movie` / `web`, or a path to an SVG/PNG |
-| `backdrop` | picture behind home while the tile has focus (path or `builtin:living-room` / `mountains`) |
+| `backdrop` | picture behind home while the tile has focus (path or `builtin:lake` / `dusk`) |
 | `library.*`, `players`, `playersLabel`, `saveStates.*` | game libraries: see [Game libraries](#game-libraries) |
 | `command`, `environment`, `workingDirectory` | argv executed directly (no shell) in a transient unit `htl-app-<id>.service` |
 | `ready.window.appId` / `appIdRegex` / `titleRegex` / `any` | ready when a matching Wayland window is mapped |
@@ -586,7 +685,7 @@ timer.
 The `vm-moonlight` check runs the library against fake GameStream hosts (a
 small Python server with HTTPS client certificates): host status, apps, box
 art, the running-app badge, mDNS discovery, a stream with its arguments, Stop
-playing (the game is quit on the host) and Disconnect (it keeps running).
+playing (the game is quit on the host) and disconnecting with Home over D-Bus (it keeps running).
 
 ## Verify on the real machine
 

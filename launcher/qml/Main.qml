@@ -11,7 +11,7 @@ Window {
     color: "transparent"
     title: "Home Theatre"
 
-    // "" (home), "search", "bluetooth", "network", "sound", "moonlight" or "library"
+    // "" (home), "search", "bluetooth", "network", "sound", "moonlight", "library" or "files"
     property string panel: ""
     // The Cfg.apps entry whose game library is open (panel "library")
     property var libraryApp: null
@@ -21,12 +21,89 @@ Window {
     // instead of on their own click-through surface.
     property bool inlineIndicators: true
     property alias indicatorWindow: indicatorWindow
+    property alias cursorShield: cursorShield
+    // Where the pointer rests and whether its cursor shows (C++ reads these
+    // for the cursor shield when an app comes to the front).
+    readonly property bool pointerShown: Theme.pointerActive
+    readonly property real pointerX: Theme.pointerX
+    readonly property real pointerY: Theme.pointerY
     readonly property bool fakeApp: debugView === "notifications" || debugView === "volume"
                                     || (overlayMode && debugView.startsWith("overlay"))
     property string debugView: ""
+    // X on a suspended game: {id, title} while its "Close …?" sheet is up.
+    property var closeAsk: null
+    // "Ember Coast is still running. It closes first."
+    function closesText(closes) {
+        const names = (closes || []).map(c => c.remote && c.hostName ? c.title + " on " + c.hostName : c.title)
+        if (names.length === 0)
+            return ""
+        const list = names.length === 1 ? names[0]
+                   : names.slice(0, -1).join(", ") + " and " + names[names.length - 1]
+        return list + (names.length === 1 ? " is still running. It closes first." : " are still running. They close first.")
+    }
     // "Other hosts" from the in-app menu: the Hosts sheet once back home.
     property bool pendingHosts: false
     readonly property bool overlayMode: Overlay.open && Life.state === "running"
+    // Sleep over a running app: only the sleep screen, the app right under it.
+    readonly property bool asleepOverApp: Idle.idle && Life.state === "running"
+
+    // AirPlay: a phone that starts playing comes to the front by itself (home,
+    // a menu or the sleep screen make way); over another app it asks first.
+    // Music has no window of its own: the launcher shows what plays.
+    readonly property bool airplayFront: Life.state === "running" && Life.appId === "airplay"
+    readonly property bool airplayScreen: airplayFront && !Life.appOnScreen && !asleepOverApp
+    property bool airplayDeclined: false // "Not now" for this phone, until it disconnects
+    property bool airplayAsked: false
+    function airplayCheck() {
+        if (!AirPlay.enabled)
+            return
+        if (AirPlay.state === "idle") {
+            airplayDeclined = false
+            airplayAsked = false
+            return
+        }
+        if (AirPlay.state === "pin") {
+            // On home the PIN fills the screen; over an app it shows in the menu.
+            if (Life.state === "running" && !airplayFront && !overlayMode) {
+                window.overlayPage = "airplay"
+                Overlay.show()
+            }
+            return
+        }
+        if (airplayDeclined || airplayFront)
+            return
+        if (Life.isSuspended("airplay")) {
+            // Suspended music, and now the phone mirrors: that is meant for the TV.
+            if (Life.state === "launcher" && AirPlay.mode !== "audio" && airplayLastMode === "audio")
+                Life.resume("airplay")
+            return
+        }
+        if (Life.state === "launcher") {
+            panel = ""
+            Life.launch("airplay")
+        } else if (Life.state === "running" && !airplayAsked) {
+            airplayAsked = true
+            if (overlayMode && overlayLoader.item)
+                overlayLoader.item.open("airplay")
+            else {
+                window.overlayPage = "airplay"
+                Overlay.show()
+            }
+        }
+    }
+    property string airplayLastMode: ""
+    Connections {
+        target: AirPlay
+        function onChanged() {
+            if (AirPlay.state !== "idle" && !window.airplayFront)
+                Idle.activity() // wake for the phone (PIN, or it starts playing)
+            window.airplayCheck()
+            window.airplayLastMode = AirPlay.mode
+        }
+    }
+    onAirplayScreenChanged: if (airplayScreen && !overlayMode) Qt.callLater(() => airplayNowPlaying.forceActiveFocus())
+    // Back from the in-app menu over AirPlay music: Now Playing takes the keys again.
+    onOverlayModeChanged: if (!overlayMode && airplayScreen) Qt.callLater(() => airplayNowPlaying.forceActiveFocus())
 
     onHeightChanged: Theme.screenHeight = height
     Component.onCompleted: {
@@ -66,7 +143,7 @@ Window {
         returnIndex = index
         if (a.type === "moonlight")
             openMoonlight(index)
-        else if (a.type === "library")
+        else if (a.type === "library" || a.type === "files")
             openLibrary(index)
         else {
             panel = ""
@@ -80,7 +157,7 @@ Window {
             return
         libraryApp = Cfg.apps[index]
         returnIndex = index
-        openPanel("library")
+        openPanel(libraryApp.type === "files" ? "files" : "library")
     }
     // Menus shrink back into the right edge and fade (libraries just fade).
     function closePanel() {
@@ -101,6 +178,8 @@ Window {
     function restoreFocus() {
         if (overlayMode)
             return
+        if (launchAsk.visible || closeAskSheet.visible)
+            return // the question keeps focus
         if (Life.state === "error")
             return // ErrorView focuses itself
         if (panel !== "")
@@ -127,6 +206,8 @@ Window {
             panel = "moonlight"
         else if (debugView === "library")
             openLibrary(Cfg.apps.findIndex(a => a.type === "library"))
+        else if (debugView.startsWith("files"))
+            openLibrary(Cfg.apps.findIndex(a => a.type === "files"))
     }
 
     FocusScope {
@@ -134,10 +215,13 @@ Window {
         anchors.fill: parent
         focus: true
 
+        // Opaque under everything, except over an app's own window (menu,
+        // sleep). AirPlay music has none on screen: a frame UxPlay left
+        // behind must not show through while the sleep screen fades in.
         Rectangle {
             anchors.fill: parent
             color: Theme.bg
-            visible: !window.overlayMode
+            visible: !((window.overlayMode || window.asleepOverApp) && Life.appOnScreen)
         }
 
         // The picture behind home, its menus and the libraries (never over a
@@ -145,9 +229,9 @@ Window {
         Backdrop {
             id: backdrop
             anchors.fill: parent
-            visible: !window.overlayMode && !window.fakeApp
+            visible: !window.overlayMode && !window.fakeApp && !window.asleepOverApp
             playing: Life.state === "launcher" && !Idle.idle
-            readonly property bool library: window.panel === "moonlight" || window.panel === "library"
+            readonly property bool library: window.panel === "moonlight" || window.panel === "library" || window.panel === "files"
             readonly property Item view: library && panelLoader.item ? panelLoader.item : null
             source: Theme.layout.backdrop.follow === "fixed" ? ""
                   : view ? view.backdrop : home.backdrop
@@ -160,7 +244,7 @@ Window {
             id: home
             anchors.fill: parent
             focus: true
-            visible: window.panel === "" && !window.overlayMode
+            visible: window.panel === "" && !window.overlayMode && !window.asleepOverApp
             opacity: visible ? 1 : 0
             onOpenBluetooth: window.openBluetooth()
             onOpenNetwork: window.openNetwork()
@@ -168,6 +252,7 @@ Window {
             onOpenMoonlight: (index) => window.openMoonlight(index)
             onOpenLibrary: (index) => window.openLibrary(index)
             onSearchRequested: (text) => window.openSearch(text)
+            onCloseConfirmRequested: (id, title) => { window.closeAsk = { id: id, title: title } }
         }
 
         Loader {
@@ -189,7 +274,8 @@ Window {
                            : window.panel === "bluetooth" ? btComponent
                            : window.panel === "sound" ? soundComponent
                            : window.panel === "moonlight" ? moonlightComponent
-                           : window.panel === "library" ? libraryComponent : netComponent
+                           : window.panel === "library" ? libraryComponent
+                           : window.panel === "files" ? filesComponent : netComponent
             onLoaded: Qt.callLater(() => { item.forceActiveFocus(); item.focusDefault() })
         }
         Component {
@@ -229,6 +315,14 @@ Window {
             }
         }
         Component {
+            id: filesComponent
+            FilesView {
+                app: window.libraryApp
+                debugView: window.debugView
+                onCloseRequested: window.closePanel()
+            }
+        }
+        Component {
             id: netComponent
             NetworkView {
                 debugView: window.debugView
@@ -236,10 +330,55 @@ Window {
             }
         }
 
+        // Starting this closes that (one game at a time, or room for another
+        // suspended app), and X on a suspended game's card.
+        ConfirmSheet {
+            id: launchAsk
+            readonly property var p: Life.pendingLaunch
+            visible: Cfg.valid && Life.state === "launcher" && p.id !== undefined
+            title: visible ? "Start " + p.label + "?" : ""
+            text: visible ? window.closesText(p.closes) : ""
+            confirmText: visible ? "Start " + p.label : ""
+            onConfirmed: Life.confirmLaunch()
+            onCancelled: Life.cancelLaunch()
+            onVisibleChanged: visible ? Qt.callLater(() => { forceActiveFocus(); focusDefault() })
+                                      : Qt.callLater(window.restoreFocus)
+        }
+        ConfirmSheet {
+            id: closeAskSheet
+            readonly property var entry: window.closeAsk ? home.suspendedFor(window.closeAsk.id) : null
+            visible: Cfg.valid && Life.state === "launcher" && entry !== null && !launchAsk.visible
+            title: visible ? "Close " + window.closeAsk.title + "?" : ""
+            text: !visible ? "" : entry.remote
+                  ? window.closeAsk.title + " quits on " + (entry.session.hostName || "the host") + "."
+                  : window.closeAsk.title + " closes. Progress you have not saved is lost."
+            confirmText: "Close"
+            confirmIcon: "power"
+            danger: true
+            onConfirmed: { const id = window.closeAsk.id; window.closeAsk = null; Life.closeSuspended(id) }
+            onCancelled: window.closeAsk = null
+            onVisibleChanged: visible ? Qt.callLater(() => { forceActiveFocus(); focusDefault() })
+                                      : Qt.callLater(window.restoreFocus)
+        }
+
         TransitionView {
             anchors.fill: parent
-            visible: opacity > 0 && !window.overlayMode && !window.fakeApp
-            shown: Life.state === "launching" || Life.state === "closing" || Life.state === "running"
+            visible: opacity > 0 && !window.overlayMode && !window.fakeApp && !window.asleepOverApp
+            shown: (Life.state === "launching" || Life.state === "closing" || Life.state === "running")
+                   && !window.airplayScreen
+        }
+
+        AirPlayNowPlaying {
+            id: airplayNowPlaying
+            anchors.fill: parent
+            // Stays under the menu and the sleep screen (it is the "app" there),
+            // so nothing behind it shows while they fade in.
+            shown: window.airplayFront && !Life.appOnScreen
+        }
+
+        AirPlayPin {
+            anchors.fill: parent
+            shown: AirPlay.state === "pin" && Life.state === "launcher" && Cfg.valid
         }
 
         ErrorView {
@@ -256,7 +395,7 @@ Window {
         Image {
             anchors.fill: parent
             visible: window.fakeApp
-            source: visible ? "image://icon/background/mountains" : ""
+            source: visible ? "image://icon/background/lake" : ""
             sourceSize: Qt.size(width, height)
         }
         Loader {
@@ -267,6 +406,18 @@ Window {
             onLoaded: {
                 item.forceActiveFocus()
                 item.showHostsRequested.connect(() => { window.pendingHosts = true; Life.home() })
+                item.airplayAccepted.connect(() => {
+                    Overlay.close()
+                    if (Life.canSuspend)
+                        Life.suspend()
+                    else
+                        Life.home()
+                })
+                item.airplayDeclined.connect(() => {
+                    Overlay.close()
+                    window.airplayDeclined = true
+                    AirPlay.disconnect()
+                })
                 const sub = window.debugView.replace(/^overlay-?/, "").replace(/^(stream|wii)-?/, "")
                                             .replace(/^stop$/, "close").replace(/^settings$/, "stream")
                 item.open(window.overlayPage !== "" ? window.overlayPage : sub === "" ? "main" : sub)
@@ -372,6 +523,7 @@ Window {
     Connections {
         target: Life
         function onChanged() {
+            Qt.callLater(window.airplayCheck)
             if (Life.state !== "launcher")
                 return
             if (window.pendingHosts) {
@@ -389,6 +541,24 @@ Window {
                 else
                     window.closePanel()
             }
+        }
+    }
+
+    // A tiny invisible surface right under a hidden pointer while an app comes
+    // to the front: the compositor shows its blank cursor instead of the
+    // app's, until the mouse really moves off it (set up in C++).
+    Window {
+        id: cursorShield
+        visible: false
+        color: "transparent"
+        width: 16
+        height: 16
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.BlankCursor
+            onExited: cursorShield.visible = false
+            onPressed: cursorShield.visible = false
         }
     }
 

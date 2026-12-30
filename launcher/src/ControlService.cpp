@@ -22,6 +22,11 @@ ControlService::ControlService(LifecycleController *life, NetworkSettings *netwo
     , m_overlay(overlay)
 {
     connect(m_life, &LifecycleController::changed, this, [this] { Q_EMIT StateChanged(state()); });
+    // Waking (any input) gives the app in front its sound / CPU back.
+    connect(m_idle, &IdleMonitor::idleChanged, this, [this] {
+        if (!m_idle->idle())
+            m_life->setAsleep(false);
+    });
 }
 
 bool ControlService::registerOnBus()
@@ -53,6 +58,10 @@ QString ControlService::appId() const
 void ControlService::Launch(const QString &id)
 {
     m_idle->activity();
+    if (const AppSpec *a = m_life->config()->app(id); a && a->type == QLatin1String("files")) {
+        Q_EMIT openAppRequested(id);
+        return;
+    }
     m_life->launch(id);
 }
 
@@ -131,6 +140,45 @@ void ControlService::ToggleOverlay()
 void ControlService::EnterIdle()
 {
     m_idle->enter();
+}
+
+void ControlService::Sleep()
+{
+    if (m_idle->idle())
+        return;
+    // Straight to sleep over the app; waking goes straight back into it.
+    m_overlay->close();
+    m_life->setAsleep(true);
+    m_idle->sleep();
+}
+
+void ControlService::Suspend()
+{
+    m_life->suspend();
+}
+
+void ControlService::Resume(const QString &id)
+{
+    m_idle->activity();
+    m_life->resume(id);
+}
+
+void ControlService::CloseSuspended(const QString &id)
+{
+    m_life->closeSuspended(id);
+}
+
+QStringList ControlService::suspended() const
+{
+    QStringList out;
+    for (const QVariant &v : m_life->suspendedVariant()) {
+        const QVariantMap m = v.toMap();
+        QString line = m.value("id").toString() + QLatin1Char(' ') + m.value("title").toString();
+        if (m.value("remote").toBool())
+            line += QStringLiteral(" remote");
+        out << line.trimmed();
+    }
+    return out;
 }
 
 void ControlService::Wake()

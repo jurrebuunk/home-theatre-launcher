@@ -9,6 +9,16 @@ class TestSound : public QObject
 {
     Q_OBJECT
 private Q_SLOTS:
+    void sinkInputsByProcess()
+    {
+        const QByteArray json = R"([{"index":12,"properties":{"application.process.id":"4321"}},
+                                    {"index":13,"properties":{}},
+                                    {"index":14,"properties":{"application.process.id":77}}])";
+        const QHash<int, qint64> m = SoundManager::parseSinkInputs(json);
+        QCOMPARE(m.size(), 2);
+        QCOMPARE(m.value(12), 4321);
+        QCOMPARE(m.value(14), 77);
+    }
     void parsesSinks()
     {
         const QByteArray json = R"J([

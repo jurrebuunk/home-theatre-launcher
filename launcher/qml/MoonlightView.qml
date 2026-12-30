@@ -338,6 +338,7 @@ FocusScope {
         }
 
         Flickable {
+            FastWheel {}
             id: hostList
             anchors.fill: parent
             contentHeight: hostColumn.height

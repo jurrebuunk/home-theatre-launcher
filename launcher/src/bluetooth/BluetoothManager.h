@@ -75,6 +75,19 @@ public:
     // name, kind, battery (-1 unknown), connected
     Q_INVOKABLE QVariantMap deviceInfo(const QString &path) const;
     Q_INVOKABLE int batteryForAddress(const QString &address) const;
+
+    // Controllers whose battery the kernel reports instead of BlueZ (DualSense /
+    // DualShock via hid_playstation / hid_sony, Xbox via xpadneo, Wii Remotes):
+    // /sys/class/power_supply/<name> with scope Device, matched by the HID's
+    // Bluetooth address. Read every minute and after a controller connects.
+    void pollKernelBatteries();
+    void setPowerSupplyDir(const QString &dir) { m_powerSupplyDir = dir; }
+    // Pure helpers (unit tested): percent from capacity / capacity_level (-1 unknown),
+    // and the HID_UNIQ (Bluetooth address) from a device uevent.
+    static int kernelCapacity(const QString &capacity, const QString &level);
+    static QString uniqFromUevent(const QByteArray &uevent);
+    // Tests: a device as BlueZ would report it.
+    void addTestDevice(const QString &path, const QVariantMap &props) { m_devices.insert(path, props); }
     // Disconnects the connected device with this address (a controller then turns off).
     void disconnectAddress(const QString &address);
 
@@ -128,6 +141,8 @@ private:
     int m_pairingTimeout = 60;
     int m_scanRemaining = 0;
     QTimer m_scanTimer;
+    QTimer m_kernelBatteryTimer;
+    QString m_powerSupplyDir = QStringLiteral("/sys/class/power_supply");
 
     QString m_capability;
     QVariantMap m_request;

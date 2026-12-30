@@ -12,8 +12,10 @@
 #include <optional>
 
 // launcher → launching → running → closing → launcher, plus error recovery.
-// Exactly one managed app at a time; every request is ignored unless the
-// controller is idle, so repeated activation is harmless.
+// One app is in front (the foreground state machine); others can be
+// suspended: they keep running behind home (playing, muted or frozen) until
+// they are resumed or closed. Every request is ignored unless the controller
+// is idle, so repeated activation is harmless.
 class LifecycleController : public QObject
 {
     Q_OBJECT
@@ -33,6 +35,15 @@ class LifecycleController : public QObject
     // Closing: [{label, state}] for the app and each of its system units;
     // state is "running", "stopping" or "stopped".
     Q_PROPERTY(QVariantList steps READ steps NOTIFY stepsChanged)
+    // False while the app in front has no window of its own on screen (an app
+    // whose window is optional, e.g. AirPlay music): the launcher stays up.
+    Q_PROPERTY(bool appOnScreen READ appOnScreen NOTIFY changed)
+    // The app in front may be suspended instead of closed.
+    Q_PROPERTY(bool canSuspend READ canSuspend NOTIFY changed)
+    // Suspended apps, newest first: [{id, label, title, remote, since, whileSuspended, art, session}].
+    Q_PROPERTY(QVariantList suspended READ suspendedVariant NOTIFY suspendedChanged)
+    // A launch waiting for "this closes that": {id, label, closes: [{id, label, title}]}; empty otherwise.
+    Q_PROPERTY(QVariantMap pendingLaunch READ pendingLaunch NOTIFY pendingChanged)
 
 public:
     enum class State { Launcher, Launching, Running, Closing, Error };
@@ -44,6 +55,7 @@ public:
                         QObject *parent = nullptr);
 
     State state() const { return m_state; }
+    const Config *config() const { return m_config; }
     QString stateName() const;
     QString appId() const { return m_app.id; }
     QString appLabel() const { return m_app.label; }
@@ -56,15 +68,43 @@ public:
     qint64 runningSince() const { return m_runningSince; }
     QVariantMap session() const { return m_session; }
     QVariantList steps() const;
+    bool canSuspend() const { return m_state == State::Running && m_app.suspendEnable; }
+    bool appOnScreen() const { return !m_app.readyWindowOptional || m_frontWindow; }
+    // An optional window may (not) be shown: off while AirPlay only plays
+    // sound, so a window UxPlay left behind does not cover Now Playing.
+    void setOptionalWindowAllowed(bool allowed);
+    QVariantList suspendedVariant() const;
+    QVariantMap pendingLaunch() const;
+    bool hasLocalSuspended() const;
 
-    // Adopt a still-running app after a launcher restart, stop strays.
+    // Adopt still-running apps after a launcher restart, stop strays.
     void startup();
 
     Q_INVOKABLE void launch(const QString &id);
+    // A Files app's video, full screen in its player (mpv).
+    Q_INVOKABLE void play(const QString &id, const QString &file, const QString &title);
     // Launch app `id` with extra arguments (e.g. `stream <host> <app>`) as a
     // session; `session.appName` replaces the label while it runs.
     void launchSession(const QString &id, const QStringList &arguments, const QVariantMap &session);
+    // Close the app in front (or leave an error / the launcher's panels).
     Q_INVOKABLE void home();
+    // The Home button: suspend the app in front when it allows that, else close it.
+    Q_INVOKABLE void goHome();
+    Q_INVOKABLE void suspend();
+    // Sleep over the app in front: it stays in front (waking returns straight
+    // into it) but plays, goes quiet or freezes as it would when suspended.
+    void setAsleep(bool asleep);
+    Q_INVOKABLE void resume(const QString &id);
+    Q_INVOKABLE void closeSuspended(const QString &id);
+    Q_INVOKABLE bool isSuspended(const QString &id) const;
+    // Answer to pendingLaunch: close what it names, then launch.
+    Q_INVOKABLE void confirmLaunch();
+    Q_INVOKABLE void cancelLaunch();
+    // A suspended stream ended on its host.
+    void dropRemote(const QString &id);
+    // A game runs on a streaming host (started here or from another device)
+    // without a stream: it shows as suspended, so A resumes it.
+    void addRemote(const QString &id, const QVariantMap &session);
     Q_INVOKABLE void retry();
     Q_INVOKABLE void stopAgain();
     Q_INVOKABLE void dismiss();
@@ -73,16 +113,40 @@ public:
     void debugShow(const QString &state, const QString &appId, const QString &errorKind);
     void debugSession(const QVariantMap &session);
     void debugSteps(const QVariantList &units, const QStringList &states);
+    void debugSuspend(const QString &appId, const QVariantMap &session, bool remote);
 
 Q_SIGNALS:
     void changed();
     void homeAtLauncher();
     void stepsChanged();
+    void suspendedChanged();
+    void pendingChanged();
+    // A suspended app stopped by itself (crash, quit from inside).
+    void suspendedExited(const QString &label);
+    // Sound of an app's unit on/off while it is suspended (whileSuspended = mute).
+    void muteRequested(const QString &unit, bool muted);
+    // Suspended streams live on their host: Moonlight resumes or quits them.
+    void resumeRemoteRequested(const QString &id, const QVariantMap &session);
+    void closeRemoteRequested(const QString &id, const QVariantMap &session);
 
 private:
+    struct Suspended {
+        AppSpec app;             // with the session applied (command, label, ready rule)
+        QStringList arguments;
+        QVariantMap session;
+        qint64 runningSince = 0;
+        qint64 since = 0;
+        QList<quint32> windows;  // its windows when it was suspended
+        QSet<quint32> baseline;
+        bool sawName = false;
+        bool remote = false;     // a stream: nothing runs here, the game runs on the host
+    };
+
     void setState(State s);
     void setSession(const QStringList &arguments, const QVariantMap &session);
-    static QString sessionFile();
+    static void applySession(AppSpec &app, const QStringList &arguments, const QVariantMap &session);
+    static QString stateFile();
+    void saveState() const;
     bool alive(int op) const { return op == m_op; }
     void runHook(const QStringList &argv, int op, std::function<void(bool, const QString &)> next);
     void startSystemUnits(int index, int op);
@@ -99,6 +163,16 @@ private:
     void onStopDeadline(int op);
     void fetchJournal();
     void stopStraySystemUnits();
+
+    int suspendedIndex(const QString &id) const;
+    // Pause / mute (or undo that) for a suspended app.
+    void applySuspended(const AppSpec &app, bool on);
+    void checkSuspended(const QString &unit);
+    void suspendedEnded(int index);
+    // A system unit another (suspended) app still needs.
+    bool unitInUse(const QString &unit) const;
+    QStringList conflictsFor(const AppSpec &spec, const QStringList &arguments, const QVariantMap &session) const;
+    void continueQueue();
 
     const Config *m_config;
     UnitBackend *m_backend;
@@ -120,8 +194,24 @@ private:
     bool m_unitStarted = false;
     int m_unitQuery = 0; // only the newest state query counts
     QSet<quint32> m_baseline;
+    QSet<quint32> m_seenWindows; // matching windows while in front
     bool m_sawWindow = false;
     bool m_sawName = false;
+    bool m_frontWindow = false; // readyWindowOptional: its window is there
+    bool m_optionalWindowAllowed = true;
+    void updateFrontWindow();
+
+    QList<Suspended> m_suspended;
+    bool m_asleepApplied = false;
+    struct Pending {
+        QString id;
+        QStringList arguments;
+        QVariantMap session;
+        QStringList closes;
+    };
+    std::optional<Pending> m_pending;
+    QStringList m_closeQueue;
+    bool m_confirmed = false;
 
     ErrorKind m_errorKind = ErrorKind::None;
     ErrorKind m_pendingError = ErrorKind::None;

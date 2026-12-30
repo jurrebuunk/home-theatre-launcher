@@ -20,6 +20,7 @@ FocusScope {
         text: root.heading
     }
     ListView {
+        FastWheel {}
         id: list
         focus: true
         anchors.top: headingLabel.bottom

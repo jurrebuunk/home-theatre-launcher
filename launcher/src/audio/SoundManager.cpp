@@ -1,4 +1,5 @@
 #include "SoundManager.h"
+#include <QFile>
 
 #include "Config.h"
 
@@ -194,6 +195,8 @@ void SoundManager::subscribe()
         const QByteArray lines = m_subscriber->readAllStandardOutput();
         if (lines.contains(" sink ") || lines.contains(" server ") || lines.contains(" card "))
             m_refresh.start();
+        if (lines.contains("'new' on sink-input") && !m_mutedUnits.isEmpty())
+            m_inputs.start();
     });
     connect(m_subscriber, &QProcess::finished, this, [this] {
         m_subscriber->deleteLater();
@@ -208,6 +211,65 @@ void SoundManager::subscribe()
         m_retry.start();
     });
     m_subscriber->start(m_pactl, {QStringLiteral("subscribe")});
+}
+
+void SoundManager::setUnitMuted(const QString &unit, bool muted)
+{
+    if (m_demo || muted == m_mutedUnits.contains(unit))
+        return;
+    if (muted)
+        m_mutedUnits.insert(unit);
+    else
+        m_mutedUnits.remove(unit);
+    m_inputs.setSingleShot(true);
+    m_inputs.setInterval(150);
+    if (!m_inputsConnected) {
+        m_inputsConnected = true;
+        connect(&m_inputs, &QTimer::timeout, this, &SoundManager::applyUnitMutes);
+    }
+    m_inputs.start();
+}
+
+QHash<int, qint64> SoundManager::parseSinkInputs(const QByteArray &json)
+{
+    QHash<int, qint64> out;
+    for (const QJsonValue &v : QJsonDocument::fromJson(json).array()) {
+        const QJsonObject o = v.toObject();
+        const QJsonValue pid = o.value("properties").toObject().value("application.process.id");
+        const qint64 p = pid.isString() ? pid.toString().toLongLong() : pid.toVariant().toLongLong();
+        if (p > 0)
+            out.insert(o.value("index").toInt(), p);
+    }
+    return out;
+}
+
+// Each stream belongs to the unit whose cgroup holds its process.
+void SoundManager::applyUnitMutes()
+{
+    run({QStringLiteral("-f"), QStringLiteral("json"), QStringLiteral("list"), QStringLiteral("sink-inputs")},
+        [this](int code, const QByteArray &out) {
+            if (code != 0)
+                return;
+            const QHash<int, qint64> inputs = parseSinkInputs(out);
+            for (auto it = inputs.cbegin(); it != inputs.cend(); ++it) {
+                QFile f(QStringLiteral("/proc/%1/cgroup").arg(it.value()));
+                const QString cgroup = f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+                bool mute = false;
+                for (const QString &u : std::as_const(m_mutedUnits))
+                    if (cgroup.contains(QLatin1Char('/') + u))
+                        mute = true;
+                const int index = it.key();
+                if (mute && !m_mutedInputs.contains(index)) {
+                    m_mutedInputs.insert(index);
+                    run({QStringLiteral("set-sink-input-mute"), QString::number(index), QStringLiteral("1")});
+                } else if (!mute && m_mutedInputs.contains(index)) {
+                    m_mutedInputs.remove(index);
+                    run({QStringLiteral("set-sink-input-mute"), QString::number(index), QStringLiteral("0")});
+                }
+            }
+            for (auto it = m_mutedInputs.begin(); it != m_mutedInputs.end();)
+                it = inputs.contains(*it) ? std::next(it) : m_mutedInputs.erase(it);
+        });
 }
 
 void SoundManager::refresh()

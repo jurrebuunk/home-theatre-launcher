@@ -1,8 +1,13 @@
 #include "Config.h"
+#include "bluetooth/BluetoothManager.h"
 #include "bluetooth/DeviceModel.h"
 #include "input/InputRouter.h"
 #include "lifecycle/SystemdBackend.h"
 
+#include <QDir>
+#include <QFile>
+#include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 #include <linux/input-event-codes.h>
 
@@ -10,6 +15,38 @@ class TestInput : public QObject
 {
     Q_OBJECT
 private Q_SLOTS:
+    // DualSense: hid_playstation reports the battery as a power supply, not over BlueZ.
+    void kernelBatteries()
+    {
+        QCOMPARE(BluetoothManager::kernelCapacity("73\n", ""), 73);
+        QCOMPARE(BluetoothManager::kernelCapacity("", "Low\n"), 20);
+        QCOMPARE(BluetoothManager::kernelCapacity("", ""), -1);
+        QCOMPARE(BluetoothManager::uniqFromUevent("HID_ID=0005:0000054C:00000CE6\nHID_UNIQ=a0:ab:51:5f:0c:4e\n"),
+                 QStringLiteral("A0:AB:51:5F:0C:4E"));
+
+        QTemporaryDir dir;
+        const QString ps = dir.filePath("ps-controller-battery-a0:ab:51:5f:0c:4e");
+        QDir().mkpath(ps + "/device");
+        auto write = [](const QString &f, const QByteArray &v) { QFile o(f); QVERIFY(o.open(QIODevice::WriteOnly)); o.write(v); };
+        write(ps + "/scope", "Device\n");
+        write(ps + "/capacity", "15\n");
+        write(ps + "/device/uevent", "HID_NAME=DualSense Wireless Controller\nHID_UNIQ=a0:ab:51:5f:0c:4e\n");
+        QDir().mkpath(dir.filePath("BAT0"));
+        write(dir.filePath("BAT0/scope"), "System\n");
+
+        Config config;
+        BluetoothManager bt(&config, true);
+        bt.setPowerSupplyDir(dir.path());
+        bt.addTestDevice("/org/bluez/hci0/dev_A0_AB_51_5F_0C_4E",
+                         {{"Address", "A0:AB:51:5F:0C:4E"}, {"Name", "DualSense"}, {"Connected", true}});
+        QSignalSpy spy(&bt, &BluetoothManager::batteryChanged);
+        bt.pollKernelBatteries();
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(spy.at(0).at(1).toInt(), 15);
+        QCOMPARE(bt.batteryForAddress("a0:ab:51:5f:0c:4e"), 15);
+        bt.pollKernelBatteries(); // unchanged: no new signal
+        QCOMPARE(spy.count(), 1);
+    }
     void classify()
     {
         QCOMPARE(InputRouter::classify(true, false, false), InputRouter::Kind::Gamepad);

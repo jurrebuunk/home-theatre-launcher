@@ -50,6 +50,19 @@ void Prefs::setRecent(const QString &appId, const QVariantMap &entry)
     Q_EMIT recentChanged();
 }
 
+QVariantMap Prefs::filesView(const QString &key) const
+{
+    return m_data.value(QStringLiteral("files")).toMap().value(key).toMap();
+}
+
+void Prefs::setFilesView(const QString &key, const QVariantMap &view)
+{
+    QVariantMap all = m_data.value(QStringLiteral("files")).toMap();
+    all.insert(key, view);
+    m_data.insert(QStringLiteral("files"), all);
+    save();
+}
+
 void Prefs::setStream(const QString &key, const QVariant &value)
 {
     static const QStringList keys{QStringLiteral("resolution"), QStringLiteral("fps"), QStringLiteral("bitrate"),

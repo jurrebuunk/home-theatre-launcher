@@ -5,6 +5,7 @@ import QtQuick
 // physical keyboard types directly.
 FocusScope {
     id: root
+    readonly property bool textEntry: true // physical letters stay letters (KeyAliases)
     property string title
     property string iconName: "lock"
     property bool secret: false

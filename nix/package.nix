@@ -9,6 +9,7 @@
 , wayland-scanner
 , wlr-protocols
 , libevdev
+, ffmpeg-headless
 }:
 
 stdenv.mkDerivation {
@@ -36,6 +37,8 @@ stdenv.mkDerivation {
     qt6.qtmultimedia
     qt6.qtimageformats
     kdePackages.layer-shell-qt
+    # HEIC / HEIF, AVIF, JPEG XL and camera RAW pictures in Files.
+    kdePackages.kimageformats
     wayland
     wlr-protocols
     libevdev
@@ -43,6 +46,8 @@ stdenv.mkDerivation {
 
   cmakeFlags = [
     "-DWLR_PROTOCOLS_DIR=${wlr-protocols}/share/wlr-protocols"
+    # Video thumbnails in Files.
+    "-DHTL_FFMPEG=${ffmpeg-headless}/bin/ffmpeg"
   ];
 
   doCheck = true;

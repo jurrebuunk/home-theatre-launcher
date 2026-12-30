@@ -18,6 +18,11 @@ public:
     void stopUnit(Bus bus, const QString &name, Done done) override;
     void killUnit(Bus bus, const QString &name, int signal) override;
     void resetFailed(Bus, const QString &) override {}
+    void freezeUnit(Bus, const QString &name, bool frozen) override
+    {
+        log << QStringLiteral("%1 %2").arg(frozen ? QStringLiteral("freeze") : QStringLiteral("thaw"), name);
+        if (frozen) this->frozen.insert(name); else this->frozen.remove(name);
+    }
     void unitState(Bus bus, const QString &name, StateCb cb) override;
     void listActiveUnits(Bus bus, const QString &pattern, ListCb cb) override;
     void watch(Bus, const QString &) override {}
@@ -33,6 +38,7 @@ public:
     QSet<QString> ignoreStop;      // stop job completes but unit stays active
     QSet<QString> failingCommands; // argv[0] values that fail
     QStringList log;
+    QSet<QString> frozen;
     int startedCount = 0;
 };
 

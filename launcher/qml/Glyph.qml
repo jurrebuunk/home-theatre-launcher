@@ -6,10 +6,14 @@ import QtQuick
 Item {
     id: root
     property string action: "select"
+    // A key on a remote's or keyboard's letters for this prompt (e.g. "S"),
+    // shown instead of the action's own key there.
+    property string letter: ""
     property int size: Theme.px(40)
 
     readonly property var custom: (Cfg.input.devices || []).find(d => d.id === Input.lastDevice) || null
-    readonly property string customFile: custom && custom.glyphs ? (custom.glyphs[action] || "") : ""
+    readonly property string customFile: custom && custom.glyphs && !(letter !== "" && (custom.base || "remote") === "remote")
+                                         ? (custom.glyphs[action] || "") : ""
     readonly property string device: custom ? (custom.base || "remote") : Input.lastDevice
     readonly property bool east: Cfg.input.confirmButton === "east"
     readonly property bool color: Cfg.layout.glyphStyle !== "mono"
@@ -40,13 +44,21 @@ Item {
         return ""
     }
     // Keyboard prompts: one key picture each, Ctrl+Enter as two.
-    readonly property var keyFiles: device !== "keyboard" ? []
+    readonly property bool lettered: letter !== "" && (device === "remote" || device === "keyboard")
+    // A letter key (Kenney's key picture, like the controller buttons): the
+    // prompt's own letter, or on a remote the letters that stand in for
+    // Menu / X / Y (KeyAliases).
+    readonly property string letterKey: (lettered ? letter
+                                        : device === "remote" ? (({ menu: "M", delete: "X", alt: "Y" })[action] || "")
+                                        : "").toLowerCase()
+    readonly property var keyFiles: letterKey !== "" ? [letterKey]
+        : device !== "keyboard" ? []
         : ({ select: ["enter"], back: ["escape"], home: ["home"], delete: ["backspace"],
              menu: ["ctrl", "enter"], alt: ["f2"] })[action] || []
     readonly property var glyphFiles: keyFiles.length > 0 ? keyFiles.map(k => "keyboard/keyboard_" + k)
                                       : glyphFile !== "" ? [glyphFile] : []
     readonly property string keyText: {
-        if (device === "remote")
+        if (device === "remote" && letterKey === "")
             return ({ select: "OK", back: "Back", home: "Home" })[action] || ""
         return ""
     }

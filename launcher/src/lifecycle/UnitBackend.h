@@ -51,6 +51,8 @@ public:
     virtual void stopUnit(Bus bus, const QString &name, Done done) = 0;
     virtual void killUnit(Bus bus, const QString &name, int signal) = 0;
     virtual void resetFailed(Bus bus, const QString &name) = 0;
+    // Pause / resume every process of a unit (cgroup freezer).
+    virtual void freezeUnit(Bus bus, const QString &name, bool frozen) = 0;
     virtual void unitState(Bus bus, const QString &name, StateCb cb) = 0;
     // Names of loaded units matching a glob that are not inactive.
     virtual void listActiveUnits(Bus bus, const QString &pattern, ListCb cb) = 0;

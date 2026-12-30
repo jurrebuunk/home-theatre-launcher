@@ -11,20 +11,41 @@ FocusScope {
     signal openSound()
     signal openMoonlight(int index)
     signal openLibrary(int index)
+    // X on a suspended game: Main asks before closing it.
+    signal closeConfirmRequested(string id, string title)
 
     readonly property int count: Cfg.apps.length
     property int current: Math.max(0, Math.min(count - 1, Life.lastIndex))
     readonly property var app: count > 0 ? Cfg.apps[current] : null
-    readonly property var hero: (Info.revision, heroFor(app, Prefs.recent))
+    readonly property var hero: (Info.revision, MediaArt.revision, Life.suspended, heroFor(app, Prefs.recent))
     readonly property string backdrop: hero ? hero.art : ""
 
     // A on a tile opens the library (or the app); Menu (or Y) continues the
     // last game. The hints under the title say which applies.
+    function suspendedFor(id) {
+        const list = Life.suspended
+        for (let i = 0; i < list.length; ++i)
+            if (list[i].id === id)
+                return list[i]
+        return null
+    }
+    // The app's own picture: a fanart.tv backdrop it names, else its image.
+    function appBackdrop(a) {
+        const f = a.backdropFanart || {}
+        if (f.kind && (a.backdropOn || []).indexOf("home") >= 0) {
+            const url = MediaArt.backdrop(f.kind, f.id)
+            if (url !== "")
+                return url
+        }
+        return Theme.picture(a.backdrop)
+    }
     function heroFor(a, recent) {
         if (!a)
             return null
         const r = recent[a.id]
         const lib = a.type === "moonlight" || a.type === "library"
+        const s = suspendedFor(a.id)
+        const sTitle = s ? (s.title !== "" ? s.title : a.label) : ""
         const played = lib && r && r.title
         // The last game's logo, description and background (game info).
         const info = !played ? ({}) : a.type === "moonlight" ? Info.info("stream", r.title)
@@ -33,18 +54,34 @@ FocusScope {
             title: played ? r.title : a.label,
             logo: info.logo || "",
             description: info.description || "",
-            action: lib ? "Library" : "Open",
+            action: s ? "Resume " + sTitle : lib ? "Library" : "Open",
             icon: lib ? "" : "play",
-            continueText: played ? "Continue " + r.title : "",
-            art: info.hero || (played && r.art) || Theme.picture(a.backdrop)
+            continueText: s && lib ? "Library" : played && !s ? "Continue " + r.title : "",
+            closeText: !s ? "" : lib ? "Close " + sTitle : "Close",
+            art: info.hero || (played && r.art) || appBackdrop(a)
         }
     }
 
+    // X on a suspended card: a game asks first (unsaved progress), an app closes.
+    function closeApp(i) {
+        const a = Cfg.apps[i]
+        const s = suspendedFor(a.id)
+        if (!s)
+            return
+        if (a.type === "moonlight" || a.type === "library")
+            root.closeConfirmRequested(a.id, s.title !== "" ? s.title : a.label)
+        else
+            Life.closeSuspended(a.id)
+    }
     function primary(i) {
         const a = Cfg.apps[i]
+        if (suspendedFor(a.id)) {
+            Life.resume(a.id) // still running: OK picks it up again (Menu opens the library)
+            return
+        }
         if (a.type === "moonlight")
             root.openMoonlight(i)
-        else if (a.type === "library")
+        else if (a.type === "library" || a.type === "files")
             root.openLibrary(i)
         else
             Life.launch(a.id)
@@ -59,6 +96,19 @@ FocusScope {
         lastResume = now
         const a = Cfg.apps[i]
         const r = Prefs.recent[a.id]
+        if (a.type === "files") {
+            root.openLibrary(i)
+            return
+        }
+        if (suspendedFor(a.id)) {
+            if (a.type === "moonlight")
+                root.openMoonlight(i)
+            else if (a.type === "library")
+                root.openLibrary(i)
+            else
+                Life.resume(a.id)
+            return
+        }
         if (a.type === "moonlight") {
             if (Moonlight.continueRecent() !== "")
                 root.openMoonlight(i)
@@ -70,7 +120,21 @@ FocusScope {
     // Rows (Cfg.sections): each scrolls sideways and remembers its card;
     // Up/Down move between rows. The focused row always sits under the
     // hero; rows above it fade out, the next one peeks in at the bottom.
-    readonly property var sections: Cfg.sections
+    // Apps that are not on home (AirPlay) get a card at the start of the
+    // first row while they are suspended.
+    readonly property var sections: {
+        const extra = []
+        for (const s of Life.suspended) {
+            const i = Cfg.apps.findIndex(a => a.id === s.id)
+            if (i >= 0 && Cfg.apps[i].hidden)
+                extra.push(i)
+        }
+        const base = Cfg.sections
+        if (extra.length === 0 || base.length === 0)
+            return base
+        const first = Object.assign({}, base[0], { apps: extra.concat(base[0].apps) })
+        return [first].concat(base.slice(1))
+    }
     property int focusedRow: 0
 
     function rowItem(s) { return sectionRepeater.itemAt(s) }
@@ -127,6 +191,8 @@ FocusScope {
             const h = [{ a: "select", t: root.hero.action }]
             if (root.hero.continueText !== "")
                 h.push({ a: "menu", t: root.hero.continueText })
+            if (root.hero.closeText !== "")
+                h.push({ a: "delete", t: root.hero.closeText })
             return h
         }
     }
@@ -162,8 +228,66 @@ FocusScope {
     // Remote / controller: the focused row scrolls to the top of the page.
     // Mouse: hovering only moves focus. Resting the pointer near the bottom
     // (or the top of the rows) scrolls the page, at a row's left or right
-    // end scrolls that row: slowly at first, then faster. The wheel scrolls.
+    // end scrolls that row: slowly at first, then faster.
     onFocusedRowChanged: if (!Theme.pointerMoved()) page.scrollToRow(focusedRow)
+
+    // ------------------------------------------------------------ the wheel
+    // Anywhere on the page: one notch moves one row, like the arrow keys
+    // (touchpads add up to a notch first). Tilt or Shift + wheel scrolls the
+    // row under the pointer (else the focused one) sideways, quickly.
+    property real wheelSum: 0
+    property int wheelRow: -1
+    WheelHandler {
+        target: null
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: (event) => root.wheel(event)
+    }
+    function rowAtPointer() {
+        for (let s = 0; s < sections.length; ++s) {
+            const l = rowItem(s) ? rowItem(s).list : null
+            if (!l)
+                continue
+            const q = l.mapFromItem(null, Theme.pointerX, Theme.pointerY)
+            if (q.y >= 0 && q.y <= l.height)
+                return s
+        }
+        return focusedRow
+    }
+    // The row nearest the top of the page right now.
+    function topRow() {
+        let best = 0
+        for (let s = 0; s < sections.length; ++s)
+            if (rowItem(s) && rowItem(s).y <= page.contentY + 1)
+                best = s
+        return best
+    }
+    function wheel(event) {
+        const sideways = (event.modifiers & Qt.ShiftModifier) ? event.angleDelta.y : event.angleDelta.x
+        if (sideways !== 0) {
+            const r = rowItem(rowAtPointer())
+            const l = r ? r.list : null
+            if (l) {
+                const minX = l.originX - l.leftMargin
+                const maxX = Math.max(minX, l.originX + l.contentWidth + l.rightMargin - l.width)
+                l.contentX = Math.max(minX, Math.min(l.contentX - sideways * 3, maxX))
+            }
+            return
+        }
+        if (sections.length < 2)
+            return
+        if (wheelRow < 0 || !vscroll.running)
+            wheelRow = topRow()
+        wheelSum += event.angleDelta.y
+        if (Math.abs(wheelSum) < 120)
+            return
+        const step = wheelSum > 0 ? -1 : 1
+        wheelSum = 0
+        const next = Math.max(0, Math.min(sections.length - 1, wheelRow + step))
+        if (step > 0 && page.contentY >= page.contentHeight - page.height - 0.5)
+            return // the last rows are already in view
+        wheelRow = next
+        page.scrollToRow(next)
+    }
 
     // ------------------------------------------------------------ edge scrolling
     readonly property real edgeZone: Theme.px(130)
@@ -233,13 +357,6 @@ FocusScope {
         flickableDirection: Flickable.VerticalFlick
         boundsBehavior: Flickable.StopAtBounds
         interactive: false
-        WheelHandler {
-            target: null
-            onWheel: (event) => {
-                vscroll.stop()
-                page.contentY = Math.max(0, Math.min(page.contentY - event.angleDelta.y, page.contentHeight - page.height))
-            }
-        }
         function scrollToRow(s) {
             const r = root.rowItem(s)
             if (!r)
@@ -349,6 +466,7 @@ FocusScope {
                             onActivated: root.primary(cell.modelData)
                             showLabel: false
                             onLibrary: root.resume(cell.modelData)
+                            onCloseRequested: root.closeApp(cell.modelData)
                         }
                     }
                     Keys.onUpPressed: root.focusRow(section.index - 1)

@@ -18,14 +18,14 @@ let
   picture = types.either types.path (types.strMatching "^(/.*|builtin:[a-z-]+)$");
 
   # A background: colour, picture, slideshow or video, dimmed and blurred.
-  backgroundOptions = { what, dim, video ? true }: {
-    type = opt (types.enum ([ "color" "image" "slideshow" ] ++ lib.optional video "video")) "color" "${what}.";
+  backgroundOptions = { what, dim, image ? null, video ? true }: {
+    type = opt (types.enum ([ "color" "image" "slideshow" ] ++ lib.optional video "video")) (if image == null then "color" else "image") "${what}.";
     color = opt (types.nullOr color) null "Background colour (default: appearance.colors.background).";
     image = mkOption {
       type = types.nullOr picture;
-      default = null;
-      example = "builtin:mountains";
-      description = "Picture for `type = \"image\"`: a path, or `builtin:mountains` (the design's landscape).";
+      default = image;
+      example = "builtin:lake";
+      description = "Picture for `type = \"image\"`: a path, or a bundled photo: `builtin:lake` or `builtin:dusk`.";
     };
     images = mkOption {
       type = types.listOf picture;
@@ -71,6 +71,72 @@ let
     glyphs = lib.mapAttrs (_: g: if builtins.isPath g then "${g}" else g) (dropNulls d.glyphs);
   };
 
+  backdropModule = {
+    options = {
+      image = opt (types.nullOr picture) null "The picture (also the fallback while fanart.tv has none yet).";
+      fanart = {
+        movie = opt (types.nullOr types.str) null "fanart.tv film: an IMDb (`tt…`) or TMDB id.";
+        tv = opt (types.nullOr (types.either types.int types.str)) null "fanart.tv show: its TheTVDB id.";
+        artist = opt (types.nullOr types.str) null "fanart.tv artist: a MusicBrainz artist id.";
+      };
+      on = opt (types.listOf (types.enum [ "home" "sleep" ])) [ "home" "sleep" ] ''
+        Where it shows: behind home while the tile has focus, and/or on the
+        sleep screen while the app runs (unless what plays brings its own).
+      '';
+    };
+  };
+
+  # One share of a Files app. Exactly one of webdav.url, smb.host, nfs or path.
+  galleryFolder = types.either types.str (types.submodule {
+    options = {
+      path = mkOption { type = types.str; description = "Folder relative to the share."; };
+      recursive = opt types.bool true "Include its subfolders.";
+      exclude = opt (types.listOf types.str) [ ] ''Globs relative to the share left out, e.g. `[ "**/raw" ]`.'';
+    };
+  });
+  shareModule = {
+    options = {
+      id = mkOption {
+        type = types.strMatching "^[a-z0-9][a-z0-9-]*$";
+        description = "Stable identifier (names its mount).";
+      };
+      label = opt (types.nullOr types.str) null "Name on its card (default: the id).";
+      webdav.url = opt (types.nullOr types.str) null "WebDAV address, e.g. `\"https://nas.lan/dav\"`. Mounted read-only with rclone.";
+      smb = {
+        host = opt (types.nullOr types.str) null "SMB server.";
+        share = opt (types.nullOr types.str) null "SMB share name.";
+        version = opt (types.nullOr types.str) null "SMB protocol version (`vers=`), e.g. `\"3.0\"`.";
+      };
+      nfs = opt (types.nullOr types.str) null "NFS export, e.g. `\"nas.lan:/export/photos\"`.";
+      path = opt (types.nullOr types.str) null "A folder that is already there (local disk, own mount) instead.";
+      browse = opt (types.listOf types.str) [ ] ''
+        Folder view: only these folders at the top of the share, e.g.
+        `[ "Afbeeldingen" "Video's" ]`. Empty: everything.
+      '';
+      onlyMedia = opt types.bool false ''
+        Folder view shows only pictures, videos and folders; other files
+        (documents, archives, …) are left out instead of greyed out.
+      '';
+      credentialsFile = opt (types.nullOr types.str) null ''
+        WebDAV / SMB login: a file on the TV (root only, mode 600, never in the
+        Nix store) with `username=…` and `password=…` lines.
+      '';
+      gallery = {
+        enable = opt types.bool false "Open this share on a gallery of its pictures and videos, in time sections.";
+        folders = opt (types.listOf galleryFolder) [ ] ''
+          What the gallery shows: folders relative to the share (with their
+          subfolders), or `{ path; recursive; exclude; }`. Empty: the whole share.
+        '';
+        sections = opt (types.nullOr (types.listOf types.str)) null ''
+          Folder names → date and title, tried in order, e.g.
+          `"{year}/{year}-{month}-{day} {title}"`. Tokens: `{year}` `{month}`
+          `{day}` `{title}` `{any}`, and `**` for any number of folders. Null:
+          common layouts. File names (IMG_20240603…) and EXIF fill the gaps.
+        '';
+      };
+    };
+  };
+
   appModule = { config, ... }: {
     options = {
       id = mkOption {
@@ -78,7 +144,7 @@ let
         description = "Stable identifier (also names the systemd unit `htl-app-<id>.service`).";
       };
       label = mkOption { type = types.str; description = "Tile label."; };
-      type = opt (types.enum [ "app" "moonlight" "library" "web" ]) "app" ''
+      type = opt (types.enum [ "app" "moonlight" "library" "web" "files" ]) "app" ''
         `app` launches `command`. `web`: opens `web.url` full screen in the
         launcher's web runner (a Chromium-based browser in kiosk mode, moved
         with the D-pad / a controller and showing the launcher's focus ring);
@@ -87,6 +153,8 @@ let
         and streams start as `command stream <host> <app> streamArguments`.
         `library`: the tile opens a row of the game files in `library.directories`;
         a game starts as `command library.arguments` with `{file}` replaced.
+        `files`: the tile opens `files.shares` (pictures, videos, folders);
+        nothing is started.
       '';
       web = {
         url = opt (types.nullOr types.str) null "Web only: the page to open, e.g. `\"https://www.youtube.com/tv\"`.";
@@ -101,6 +169,10 @@ let
           Web only: extra browser options, e.g. `[ "--use-angle=gl" ]`.
         '';
       };
+      files.shares = opt (types.listOf (types.submodule shareModule)) [ ] ''
+        Files only: the shares behind the tile, in order. Read only: the TV
+        never changes anything on them.
+      '';
       streamArguments = opt (types.listOf types.str) [ ] ''
         Moonlight only: extra `moonlight stream` options, e.g. `[ "--resolution" "1920x1080" "--fps" "60" ]`.
       '';
@@ -117,7 +189,7 @@ let
       };
       description = opt (types.nullOr types.str) null "Supporting text (shown in error details).";
       icon = mkOption {
-        type = types.nullOr (types.either types.path (types.strMatching "^(/.*|builtin:[a-z-]+|material:[a-z0-9_]+)$"));
+        type = types.nullOr (types.either types.path (types.strMatching "^(/.*|builtin:[a-z-]+|material:[a-z0-9_]+(-fill)?)$"));
         default = null;
         example = "material:sports_esports";
         description = ''
@@ -130,11 +202,36 @@ let
           Null uses a generic icon.
         '';
       };
-      backdrop = opt (types.nullOr picture) null ''
-        Picture that fills the screen behind home while this tile has focus
-        (a path, or `builtin:living-room` / `builtin:mountains`). Libraries
-        show the last played game's art instead.
-      '';
+      backdrop = mkOption {
+        type = types.nullOr (types.either picture (types.submodule backdropModule));
+        default = null;
+        example = literalExpression ''{ fanart.tv = 81189; on = [ "home" "sleep" ]; }'';
+        description = ''
+          Picture that fills the screen behind home while this tile has focus
+          (a path, or `builtin:lake` / `builtin:dusk`). Libraries
+          show the last played game's art instead. It also shows on the sleep
+          screen while the app runs (a game shows its own background there).
+          As an attribute set it can take the picture from fanart.tv (a film,
+          show or artist you pick; needs `behavior.scraper.fanartKeyFile`) and
+          choose where it shows (`on`).
+        '';
+      };
+      suspend = {
+        enable = opt types.bool true ''
+          Home (or Suspend in the in-app menu) leaves the app running behind
+          home, like a console: its card shows it and A resumes it. False: the
+          app can only be closed. For a stream the game keeps running on the PC.
+        '';
+        whileSuspended = opt (types.enum [ "play" "mute" "freeze" ]) "play" ''
+          While suspended (or asleep): `play` keeps running with sound (music,
+          video), `mute` keeps running silently, `freeze` pauses every process
+          (no CPU; it resumes where it was, e.g. an emulator).
+        '';
+        exclusive = opt (types.nullOr (types.strMatching "^[a-z0-9-]+$")) null ''
+          Group of apps that do not run side by side, e.g. `"game"`: starting
+          one asks, then closes the suspended one of the same group.
+        '';
+      };
       players = opt nonneg 0 ''
         Local multiplayer console (e.g. 4 for the Wii): the in-app menu shows
         the player slots with lights and battery instead of the controller list.
@@ -192,7 +289,22 @@ let
 
     # A web app: the runner with the page, its window as the app and a polite
     # close (logins can replace windows, so the browser process owns the app).
-    config = mkIf (config.type == "web") {
+    config = lib.mkMerge [
+    # Files: its videos play full screen in mpv (GPU decoding, a large
+    # read-ahead buffer for network shares); Back or Home stops.
+    (mkIf (config.type == "files") {
+      command = mkDefault [
+        "${pkgs.mpv}/bin/mpv" "--fs" "--force-window=immediate" "--gpu-api=opengl" "--keep-open=no" "--hwdec=auto-safe"
+        "--vd-lavc-skiploopfilter=nonref" "--vd-lavc-fast=yes"
+        "--cache=yes" "--demuxer-max-bytes=400MiB" "--demuxer-readahead-secs=60"
+        "--cache-pause-initial=yes" "--cache-pause-wait=3" "--input-default-bindings=yes"
+        "--input-conf=${mpvInput}" "--osd-bar-align-y=0.9" "--"
+      ];
+      icon = mkDefault "builtin:files";
+      ready.window.appId = mkDefault "mpv";
+      suspend.enable = mkDefault false;
+    })
+    (mkIf (config.type == "web") {
       command = mkDefault ([ "${lib.getExe cfg.web.package}" ] ++ config.web.arguments);
       icon = mkDefault "builtin:web";
       environment = {
@@ -206,7 +318,8 @@ let
       exitWhen = { unitExit = mkDefault true; windowClosed = mkDefault false; };
       stopCommand = mkDefault [ "${pkgs.wlrctl}/bin/wlrctl" "toplevel" "close" "app_id:${config.id}" ];
       timeouts = { start = mkDefault 60; stop = mkDefault 15; };
-    };
+    })
+    ];
   };
 
   # The launcher's focus look for web pages (see web/core.cjs).
@@ -235,11 +348,68 @@ let
   b = cfg.behavior;
   dropNulls = lib.filterAttrsRecursive (_: v: v != null);
 
+  # Files shares: where each is mounted and what kind it is.
+  shareKind = s: if s.webdav.url != null then "webdav" else if s.smb.host != null then "smb"
+                 else if s.nfs != null then "nfs" else "local";
+  sharePath = app: s: if s.path != null then s.path else "/mnt/home-theatre/${app.id}-${s.id}";
+  shareJson = app: s: {
+    inherit (s) id;
+    label = if s.label != null then s.label else s.id;
+    path = sharePath app s;
+    kind = shareKind s;
+    inherit (s) onlyMedia browse;
+    gallery = {
+      inherit (s.gallery) enable;
+      folders = map (f: if builtins.isString f then f else { inherit (f) path recursive exclude; }) s.gallery.folders;
+    } // lib.optionalAttrs (s.gallery.sections != null) { inherit (s.gallery) sections; };
+  };
+  allShares = lib.concatMap (app: if app.type == "files" then map (s: { inherit app s; }) app.files.shares else [ ]) cfg.apps;
+  mountedShares = kind: lib.filter (x: x.s.path == null && shareKind x.s == kind) allShares;
+  # Remote / controller keys in the video player.
+  mpvInput = pkgs.writeText "htl-mpv-input.conf" ''
+    ENTER cycle pause
+    KP_ENTER cycle pause
+    SPACE cycle pause
+    ESC quit
+    BS quit
+    GO_BACK quit
+    LEFT seek -10
+    RIGHT seek 10
+    UP seek 60
+    DOWN seek -60
+  '';
+
+  # rclone mount of a WebDAV share, login from the credentials file.
+  webdavMount = pkgs.writeShellScript "htl-webdav-mount" ''
+    set -eu
+    mkdir -p "$MP"
+    user=""; pass=""
+    if [ -n "''${CRED:-}" ] && [ -r "$CRED" ]; then
+      while IFS='=' read -r k v || [ -n "$k" ]; do
+        case "$k" in username|user) user="$v" ;; password|pass) pass="$v" ;; esac
+      done < "$CRED"
+    fi
+    if [ -n "$user" ]; then export RCLONE_WEBDAV_USER="$user"; fi
+    if [ -n "$pass" ]; then RCLONE_WEBDAV_PASS="$(printf '%s' "$pass" | rclone obscure -)"; export RCLONE_WEBDAV_PASS; fi
+    exec rclone mount :webdav: "$MP" --config /dev/null --webdav-url "$URL" --read-only --allow-other \
+      --uid "$(id -u "$OWNER")" --gid "$(id -g "$OWNER")" --umask 0222 \
+      --dir-cache-time 30m --poll-interval 0 --vfs-cache-mode minimal \
+      --buffer-size 2M --vfs-read-chunk-size 256K --contimeout 10s --timeout 60s
+  '';
+
   appJson = app: dropNulls {
     library = if app.type == "library" then app.library else null;
+    files = if app.type == "files" then { shares = map (shareJson app) app.files.shares; } else null;
     inherit (app) id label type streamArguments description command environment workingDirectory systemUnits
-      stopCommand ready exitWhen timeouts hooks players playersLabel saveStates;
-    backdrop = if app.backdrop == null then null else if builtins.isPath app.backdrop then "${app.backdrop}" else app.backdrop;
+      stopCommand ready exitWhen timeouts hooks players playersLabel saveStates suspend;
+    backdrop = let bd = app.backdrop; pic = p: if p == null then null else if builtins.isPath p then "${p}" else p; in
+      if bd == null then null
+      else if builtins.isAttrs bd && !(lib.isDerivation bd) && bd ? on then {
+        image = pic bd.image;
+        fanart = lib.mapAttrs (_: toString) (dropNulls bd.fanart);
+        inherit (bd) on;
+      }
+      else pic bd;
     icon = if app.icon == null then null
            else if builtins.isPath app.icon then "${app.icon}"
            else if lib.hasPrefix "material:" app.icon
@@ -256,9 +426,44 @@ let
     video = if (bg.video or null) == null then null else idleImage bg.video;
   });
 
+  # AirPlay: UxPlay runs all the time (htl-airplay.service); while a phone
+  # plays, the hidden app "airplay" is in front or suspended like any app.
+  ap = cfg.airplay;
+  airplayPkgs = pkgs.callPackage ./airplay.nix { };
+  airplayArgs = [ "${airplayPkgs.uxplay}/bin/uxplay" "-n" ap.name "-nh" "-p" "-fs" "-vs" "waylandsink"
+    # No "sRGB fix": it converts frames to 24-bit RGB, whose stride the
+    # compositor rejects ("Invalid stride"), killing UxPlay's Wayland connection.
+    "-srgb" "no"
+    # Decoded frames stay on the GPU (DMABuf into waylandsink): software
+    # conversion of 1080p was too slow for a smooth picture on this CPU.
+    "-vc" "vapostproc"
+    # No frozen last frame left on screen when the phone stops.
+    "-nofreeze"
+    "-s" "1920x1080@60" "-hls" "-nc" "no" ] ++ lib.optionals ap.pin [ "-pin" "-reg" ] ++ ap.extraArguments;
+  airplayApp = {
+    id = "airplay";
+    label = "AirPlay";
+    type = "app";
+    hidden = true;
+    description = "From an iPhone or iPad";
+    icon = "builtin:cast";
+    command = [ "${airplayPkgs.helper}/bin/htl-airplay" "session" ];
+    environment = airplayPkgs.environment;
+    # Ready once it shows the phone over MPRIS; mirroring and video bring
+    # UxPlay's window to the front, music has none.
+    ready = {
+      # UxPlay's video window: app_id "uxplay" (its program name).
+      window = { appIdRegex = "^(uxplay|\\.uxplay-wrapped|org\\.gstreamer\\.wayland)$"; optional = true; };
+      dbusName = "org.mpris.MediaPlayer2.airplay";
+    };
+    exitWhen = { unitExit = true; windowClosed = false; dbusNameLost = true; };
+    timeouts = { start = 15; stop = 10; };
+    suspend = { enable = true; whileSuspended = "play"; };
+  };
+
   configJson = pkgs.writeText "home-theatre-launcher.json" (builtins.toJSON {
     version = 1;
-    apps = map appJson cfg.apps;
+    apps = map appJson cfg.apps ++ lib.optional ap.enable airplayApp;
     inherit (cfg) sections;
     appearance = {
       inherit (a) colors uiScale safeMargin safeMarginVertical iconSize gap boxArt glyphStyle focus backdrop
@@ -282,9 +487,11 @@ let
       notifications = b.notifications;
       moonlight = b.moonlight;
       scraper = dropNulls b.scraper;
+      suspend = b.suspend;
       sound = b.sound // { pactl = "${pkgs.pulseaudio}/bin/pactl"; };
       idle = {
-        inherit (b.idle) enable timeout showStatus;
+        inherit (b.idle) enable timeout showStatus nowPlaying;
+        scrim = b.idle.scrim;
         background = backgroundJson idleBg;
       };
     };
@@ -311,7 +518,7 @@ let
     ${pkgs.labwc}/bin/labwc -C /etc/${labwcDir}
     status=$?
     # Compositor gone: stop the launcher and any app before the next session.
-    ${pkgs.systemd}/bin/systemctl --user stop home-theatre-launcher.service 'htl-app-*' || true
+    ${pkgs.systemd}/bin/systemctl --user stop home-theatre-launcher.service 'htl-app-*' 'htl-airplay.service' || true
     exit $status
   '';
 
@@ -422,6 +629,22 @@ in
 
     user = opt types.str "theatre" "Dedicated non-root user running the session.";
     createUser = opt types.bool true "Create the user (no password, groups input/video/render/audio).";
+
+    airplay = {
+      enable = mkEnableOption ''
+        AirPlay from an iPhone or iPad (UxPlay): screen mirroring, music (with
+        cover art, on the sleep screen too) and YouTube app video. A phone that
+        starts playing comes to the front (over another app it asks first) and
+        can be suspended and resumed like any app. Opens the AirPlay ports in
+        the firewall and publishes the TV over mDNS (Avahi)
+      '';
+      name = opt types.str "Home Theatre" "Name the TV has in the phone's AirPlay and Screen Mirroring lists.";
+      pin = opt types.bool true ''
+        A new device must type a 4-digit code shown on the TV once; known
+        devices are remembered (in the launcher user's ~/.uxplay.register).
+      '';
+      extraArguments = opt (types.listOf types.str) [ ] "Extra UxPlay options, e.g. `[ \"-vsync\" \"no\" ]`.";
+    };
 
     apps = mkOption {
       type = types.listOf (types.submodule appModule);
@@ -563,7 +786,7 @@ in
         gap = opt nonneg 36 "Gap between box art cards.";
       };
       glyphStyle = opt (types.enum [ "color" "mono" ]) "mono" "Controller button prompts in colour or white.";
-      background = backgroundOptions { what = "Picture behind home and the menus when the focused item has none"; dim = 0.0; };
+      background = backgroundOptions { what = "Picture behind home and the menus when the focused item has none"; dim = 0.0; image = "builtin:lake"; };
     };
 
     behavior = {
@@ -643,6 +866,13 @@ in
         maxVolume = opt (types.ints.between 1 150) 100 "Highest volume the launcher sets.";
         volumeKeys = opt types.bool true "Handle remote/keyboard volume keys everywhere (also inside apps).";
       };
+      suspend = {
+        max = opt nonneg 3 ''
+          Most apps suspended at once (0 = no limit). Starting another app while
+          this many wait asks to close the oldest first. Streams do not count:
+          they run on their host.
+        '';
+      };
       moonlight = {
         discovery = opt types.bool true ''
           Find Moonlight hosts on the network (mDNS through Avahi, which is
@@ -663,6 +893,16 @@ in
           Optional absolute path (as a quoted string) to a runtime file containing
           a SteamGridDB API key. Keep the key outside the Nix store and make the
           file readable by the launcher user. Only the path goes into the generated config.
+        '';
+        fanartKeyFile = opt (types.nullOr (types.strMatching "^/.+")) null ''
+          Runtime file with a fanart.tv API key (kept like the SteamGridDB key).
+          Enables backgrounds for what plays on the sleep screen (artists through
+          MusicBrainz, films and shows through TMDB) and fanart.tv app backdrops.
+          Sends the artist and title of what plays to these services.
+        '';
+        tmdbKeyFile = opt (types.nullOr (types.strMatching "^/.+")) null ''
+          Runtime file with a TMDB API key: lets the sleep screen find films and
+          shows by their title (music needs no key).
         '';
       };
       notifications = {
@@ -701,8 +941,20 @@ in
       idle = {
         enable = opt types.bool true "Show the idle screen (clock over a background) after `timeout`.";
         timeout = opt pos 300 "Seconds without input on the launcher before the idle screen appears.";
+        scrim = opt (types.nullOr fraction) null ''
+          How much the sleep / idle screen darkens its picture (0–1). Null: a step
+          darker than home (`appearance.backdrop.scrim` + 0.12).
+        '';
+        nowPlaying = {
+          enable = opt types.bool true ''
+            Show what plays (MPRIS: title, artist, art, progress) on the sleep / idle screen.
+          '';
+          fanart = opt types.bool true ''
+            Its background from fanart.tv (needs `behavior.scraper.fanartKeyFile`); sleep screen only.
+          '';
+        };
         showStatus = opt types.bool true "Bluetooth / network icons in the top-right corner.";
-        background = backgroundOptions { what = "Idle screen background"; dim = 0.25; };
+        background = backgroundOptions { what = "Idle screen background"; dim = 0.25; image = "builtin:dusk"; };
       };
       clock = {
         format = opt types.str "HH:mm" "Qt date/time format.";
@@ -749,12 +1001,53 @@ in
         assertion = lib.hasPrefix "/" (lib.head app.command);
         message = "services.home-theatre-launcher.apps.${app.id}.command: argv[0] must be an absolute path";
       }) cfg.apps
+      ++ map ({ app, s }: {
+        assertion = lib.length (lib.filter (x: x != null) [ s.webdav.url s.smb.host s.nfs s.path ]) == 1
+          && (s.smb.host == null || s.smb.share != null);
+        message = "services.home-theatre-launcher.apps.${app.id}.files.shares.${s.id}: set exactly one of webdav.url, smb (host + share), nfs or path";
+      }) allShares
       ++ map (app: {
         assertion = app.type != "web" || app.web.url != null;
         message = "services.home-theatre-launcher.apps.${app.id}: type = \"web\" needs web.url";
       }) cfg.apps;
 
     environment.etc."home-theatre-launcher/config.json".source = checkedConfig;
+
+    # Files shares, read only: SMB and NFS mount on first use; WebDAV through rclone.
+    fileSystems = lib.listToAttrs (map ({ app, s }: lib.nameValuePair (sharePath app s) {
+      device = if shareKind s == "smb" then "//${s.smb.host}/${s.smb.share}" else s.nfs;
+      fsType = if shareKind s == "smb" then "cifs" else "nfs";
+      options = [ "ro" "noauto" "nofail" "_netdev" "nosuid" "nodev" "noexec"
+                  "x-systemd.automount" "x-systemd.idle-timeout=600" "x-systemd.mount-timeout=15" ]
+        ++ (if shareKind s == "smb" then
+              [ "uid=${cfg.user}" "file_mode=0444" "dir_mode=0555" "iocharset=utf8" "echo_interval=10" ]
+              ++ (if s.credentialsFile != null then [ "credentials=${s.credentialsFile}" ] else [ "guest" ])
+              ++ lib.optional (s.smb.version != null) "vers=${s.smb.version}"
+            else [ "soft" "timeo=50" "retrans=2" ]);
+    }) (mountedShares "smb" ++ mountedShares "nfs"));
+    boot.supportedFilesystems = lib.optional (mountedShares "smb" != [ ]) "cifs"
+      ++ lib.optional (mountedShares "nfs" != [ ]) "nfs";
+    programs.fuse.userAllowOther = mkIf (mountedShares "webdav" != [ ]) true;
+    systemd.services = lib.listToAttrs (map ({ app, s }: lib.nameValuePair "htl-share-${app.id}-${s.id}" {
+      description = "Home theatre share ${if s.label != null then s.label else s.id} (WebDAV, read only)";
+      wantedBy = [ "multi-user.target" ];
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
+      path = [ "/run/wrappers" pkgs.rclone pkgs.coreutils ];
+      environment = {
+        URL = s.webdav.url;
+        MP = sharePath app s;
+        CRED = if s.credentialsFile != null then s.credentialsFile else "";
+        OWNER = cfg.user;
+      };
+      serviceConfig = {
+        Type = "notify";
+        ExecStart = webdavMount;
+        ExecStopPost = "-/run/wrappers/bin/fusermount3 -uz ${sharePath app s}";
+        Restart = "on-failure";
+        RestartSec = 30;
+      };
+    }) (mountedShares "webdav"));
     environment.etc."${labwcDir}/rc.xml".text = rcXml;
     environment.etc."${labwcDir}/menu.xml".text = ''<?xml version="1.0"?><openbox_menu></openbox_menu>'';
     environment.etc."${labwcDir}/autostart" = { source = autostart; mode = "0755"; };
@@ -808,10 +1101,38 @@ in
     ];
     networking.networkmanager.enable = mkIf b.network.networkmanager true;
 
-    # Moonlight hosts announce themselves over mDNS.
-    services.avahi = mkIf (b.moonlight.discovery && lib.any (app: app.type == "moonlight") cfg.apps) {
-      enable = mkDefault true;
-      openFirewall = mkDefault true;
+    # Moonlight hosts announce themselves over mDNS; AirPlay announces the TV.
+    services.avahi = lib.mkMerge [
+      (mkIf (b.moonlight.discovery && lib.any (app: app.type == "moonlight") cfg.apps) {
+        enable = mkDefault true;
+        openFirewall = mkDefault true;
+      })
+      (mkIf ap.enable {
+        enable = true;
+        openFirewall = true;
+        publish = { enable = true; userServices = true; };
+      })
+    ];
+    # UxPlay with -p: TCP 7000, 7001, 7100 and UDP 6000, 6001, 7011.
+    networking.firewall = mkIf ap.enable {
+      allowedTCPPorts = [ 7000 7001 7100 ];
+      allowedUDPPorts = [ 6000 6001 7011 ];
+    };
+
+    systemd.user.services.htl-airplay = mkIf ap.enable {
+      description = "Home Theatre AirPlay receiver (UxPlay)";
+      unitConfig.ConditionUser = cfg.user;
+      environment = airplayPkgs.environment // {
+        # Haswell-era i965 is not on GStreamer's VA allow list.
+        GST_VA_ALL_DRIVERS = "1";
+        # HTTPS for YouTube video (HLS): GIO's TLS backend.
+        GIO_EXTRA_MODULES = "${pkgs.glib-networking}/lib/gio/modules";
+      };
+      serviceConfig = {
+        ExecStart = lib.escapeShellArgs ([ "${airplayPkgs.helper}/bin/htl-airplay" "receiver" "--" ] ++ airplayArgs);
+        Restart = "always";
+        RestartSec = 2;
+      };
     };
 
     # Keep BlueZ running (and the menu usable) even before an adapter is attached.
@@ -845,6 +1166,7 @@ in
 
     systemd.user.services.home-theatre-launcher = {
       description = "Home Theatre launcher";
+      wants = lib.optional ap.enable "htl-airplay.service";
       unitConfig = {
         ConditionUser = cfg.user;
         StartLimitIntervalSec = 0;

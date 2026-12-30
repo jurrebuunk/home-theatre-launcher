@@ -36,6 +36,9 @@ public:
     Q_INVOKABLE void activity();
     // Enter the idle screen now (control API, screenshots).
     Q_INVOKABLE void enter();
+    // Sleep (the remote's power button): the idle screen now, also over a
+    // running app that could not be suspended. Any input wakes it.
+    Q_INVOKABLE void sleep();
 
     bool eventFilter(QObject *watched, QEvent *event) override;
 

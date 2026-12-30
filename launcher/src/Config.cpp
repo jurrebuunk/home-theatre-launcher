@@ -37,19 +37,36 @@ bool positive(const QVariant &v) { return v.toDouble() > 0; }
 
 } // namespace
 
+QVariantMap ShareSpec::toVariant() const
+{
+    return {{QStringLiteral("id"), id}, {QStringLiteral("label"), label}, {QStringLiteral("path"), path},
+            {QStringLiteral("kind"), kind}, {QStringLiteral("gallery"), gallery},
+            {QStringLiteral("onlyMedia"), onlyMedia}, {QStringLiteral("browse"), browse}};
+}
+
 QVariantMap AppSpec::toVariant() const
 {
+    QVariantList shareList;
+    for (const ShareSpec &s : shares)
+        shareList << s.toVariant();
     return {
+        {QStringLiteral("shares"), shareList},
         {QStringLiteral("id"), id},
         {QStringLiteral("label"), label},
         {QStringLiteral("description"), description},
         {QStringLiteral("icon"), icon},
         {QStringLiteral("type"), type},
+        {QStringLiteral("hidden"), hidden},
         {QStringLiteral("backdrop"), backdrop},
         {QStringLiteral("meta"), meta},
         {QStringLiteral("saveSlots"), saveSlots},
         {QStringLiteral("players"), players},
         {QStringLiteral("playersLabel"), playersLabel},
+        {QStringLiteral("backdropFanart"), backdropFanartKind.isEmpty() ? QVariantMap()
+                                           : QVariantMap{{"kind", backdropFanartKind}, {"id", backdropFanartId}}},
+        {QStringLiteral("backdropOn"), backdropOn},
+        {QStringLiteral("suspend"), QVariantMap{{"enable", suspendEnable}, {"whileSuspended", whileSuspended},
+                                                {"exclusive", exclusive}}},
     };
 }
 
@@ -91,7 +108,7 @@ void Config::setDefaults()
         {"boxArt", QVariantMap{{"width", 260}, {"height", 347}, {"gap", 36}}},
         {"glyphStyle", "mono"},
         // Shown when nothing focused has a picture of its own.
-        {"background", QVariantMap{{"type", "color"}, {"color", QString()}, {"image", QString()},
+        {"background", QVariantMap{{"type", "image"}, {"color", QString()}, {"image", "builtin:lake"},
                                    {"images", QStringList()}, {"directory", QString()}, {"interval", 30},
                                    {"fadeMs", 1500}, {"shuffle", false}, {"video", QString()},
                                    {"fill", "cover"}, {"dim", 0.0}, {"blur", 0}}},
@@ -126,14 +143,17 @@ void Config::setDefaults()
         {"criticalRepeatMinutes", 5},
     };
     m_moonlight = {{"discovery", true}, {"refreshSeconds", 5}, {"pairTimeout", 180}};
-    m_scraper = {{"enable", false}, {"language", "en"}, {"steamGridDbKeyFile", QString()}};
+    m_scraper = {{"enable", false}, {"language", "en"}, {"steamGridDbKeyFile", QString()},
+                 {"fanartKeyFile", QString()}, {"tmdbKeyFile", QString()}};
+    m_suspend = {{"max", 3}};
     m_overlay = {
         {"enable", true}, {"gamepadCodes", QStringList{"BTN_MODE"}}, {"keyboardCodes", QStringList{"KEY_HOMEPAGE"}},
         {"dim", 0.5}, {"grabControllers", true},
     };
     m_idle = {
         {"enable", true}, {"timeout", 300}, {"showStatus", true},
-        {"background", QVariantMap{{"type", "color"}, {"color", QString()}, {"image", QString()},
+        {"nowPlaying", QVariantMap{{"enable", true}, {"fanart", true}}},
+        {"background", QVariantMap{{"type", "image"}, {"color", QString()}, {"image", "builtin:dusk"},
                                    {"images", QStringList()}, {"directory", QString()}, {"interval", 30},
                                    {"fadeMs", 1500}, {"shuffle", false}, {"video", QString()}, {"muted", true},
                                    {"fill", "cover"}, {"dim", 0.25}, {"blur", 0}}},
@@ -215,6 +235,9 @@ bool Config::loadJson(const QByteArray &json)
     m_notifications = merged(m_notifications, behavior.value("notifications").toMap());
     m_moonlight = merged(m_moonlight, behavior.value("moonlight").toMap());
     m_scraper = merged(m_scraper, behavior.value("scraper").toMap());
+    m_suspend = merged(m_suspend, behavior.value("suspend").toMap());
+    if (m_suspend.value("max").toInt() < 0)
+        m_errors << QStringLiteral("behavior.suspend.max must be >= 0");
     if (m_moonlight.value("refreshSeconds").toInt() <= 0 || m_moonlight.value("pairTimeout").toInt() <= 0)
         m_errors << QStringLiteral("behavior.moonlight: refreshSeconds and pairTimeout must be > 0");
     if (m_sound.value("step").toInt() <= 0 || m_sound.value("maxVolume").toInt() <= 0 || m_sound.value("maxVolume").toInt() > 150)
@@ -291,7 +314,25 @@ bool Config::loadJson(const QByteArray &json)
         a.label = o.value("label").toString();
         a.description = o.value("description").toString();
         a.icon = o.value("icon").toString();
-        a.backdrop = o.value("backdrop").toString();
+        // backdrop: a picture, or {image, fanart: {movie|tv|artist: id}, on: [home, sleep]}
+        if (o.value("backdrop").isObject()) {
+            const QJsonObject b = o.value("backdrop").toObject();
+            a.backdrop = b.value("image").toString();
+            const QJsonObject f = b.value("fanart").toObject();
+            for (const char *kind : {"movie", "tv", "artist"})
+                if (f.contains(QLatin1String(kind))) {
+                    a.backdropFanartKind = QLatin1String(kind);
+                    a.backdropFanartId = f.value(QLatin1String(kind)).toVariant().toString();
+                }
+            if (b.contains("on"))
+                a.backdropOn = toStringList(b.value("on"));
+        } else {
+            a.backdrop = o.value("backdrop").toString();
+        }
+        const QJsonObject suspend = o.value("suspend").toObject();
+        a.suspendEnable = suspend.value("enable").toBool(true);
+        a.whileSuspended = suspend.value("whileSuspended").toString(QStringLiteral("play"));
+        a.exclusive = suspend.value("exclusive").toString();
         a.meta = o.value("meta").toString();
         const QJsonObject saves = o.value("saveStates").toObject();
         a.saveSlots = saves.value("slots").toInt(0);
@@ -300,11 +341,42 @@ bool Config::loadJson(const QByteArray &json)
         a.saveCommand = toStringList(saves.value("save"));
         a.loadCommand = toStringList(saves.value("load"));
         a.type = o.value("type").toString(QStringLiteral("app"));
+        a.hidden = o.value("hidden").toBool(false);
         a.streamArguments = toStringList(o.value("streamArguments"));
         const QJsonObject library = o.value("library").toObject();
         a.libraryDirectories = toStringList(library.value("directories"));
         a.libraryExtensions = toStringList(library.value("extensions"));
         a.libraryArguments = toStringList(library.value("arguments"));
+        for (const auto &sv : o.value("files").toObject().value("shares").toArray()) {
+            const QJsonObject so = sv.toObject();
+            ShareSpec s;
+            s.id = so.value("id").toString();
+            s.label = so.value("label").toString(s.id);
+            s.path = so.value("path").toString();
+            s.kind = so.value("kind").toString(QStringLiteral("local"));
+            s.onlyMedia = so.value("onlyMedia").toBool(false);
+            s.browse = toStringList(so.value("browse"));
+            const QJsonObject g = so.value("gallery").toObject();
+            s.gallery = g.value("enable").toBool(false);
+            for (const auto &fv : g.value("folders").toArray()) {
+                GalleryFolder f;
+                if (fv.isString()) {
+                    f.path = fv.toString();
+                } else {
+                    const QJsonObject fo = fv.toObject();
+                    f.path = fo.value("path").toString();
+                    f.recursive = fo.value("recursive").toBool(true);
+                    f.exclude = toStringList(fo.value("exclude"));
+                }
+                s.folders << f;
+            }
+            s.patterns = toStringList(g.value("sections"));
+            if (!g.contains("sections"))
+                s.patterns = {QStringLiteral("{year}/{year}-{month}-{day} {title}"), QStringLiteral("{year}-{month}-{day} {title}"),
+                              QStringLiteral("{year}/{month} {any}"), QStringLiteral("{year}/{title}"),
+                              QStringLiteral("{title} {year}")};
+            a.shares << s;
+        }
         a.command = toStringList(o.value("command"));
         const QJsonObject env = o.value("environment").toObject();
         for (auto it = env.begin(); it != env.end(); ++it)
@@ -318,6 +390,7 @@ bool Config::loadJson(const QByteArray &json)
         a.readyAppIdRegex = win.value("appIdRegex").toString();
         a.readyTitleRegex = win.value("titleRegex").toString();
         a.readyAnyWindow = win.value("any").toBool(false);
+        a.readyWindowOptional = win.value("optional").toBool(false);
         a.readyDbusName = ready.value("dbusName").toString();
         const QJsonObject exitWhen = o.value("exitWhen").toObject();
         a.exitOnUnitExit = exitWhen.value("unitExit").toBool(true);
@@ -348,12 +421,29 @@ bool Config::loadJson(const QByteArray &json)
             m_errors << where + QStringLiteral(": empty label");
         if (!a.backdrop.isEmpty() && !a.backdrop.startsWith(QLatin1Char('/')) && !a.backdrop.startsWith(QLatin1String("builtin:")))
             m_errors << where + QStringLiteral(": backdrop must be an absolute path");
+        if (!QStringList{"play", "mute", "freeze"}.contains(a.whileSuspended))
+            m_errors << where + QStringLiteral(": suspend.whileSuspended must be play, mute or freeze");
+        for (const QString &on : a.backdropOn)
+            if (on != QLatin1String("home") && on != QLatin1String("sleep"))
+                m_errors << where + QStringLiteral(": backdrop.on may only contain home and sleep");
         if (a.saveSlots < 0 || a.saveSlots > 10)
             m_errors << where + QStringLiteral(": saveStates.slots must be in 0..10");
         if (a.saveSlots > 0 && (a.saveCommand.isEmpty() || a.loadCommand.isEmpty()))
             m_errors << where + QStringLiteral(": saveStates needs save and load commands");
-        if (!QStringList{"app", "moonlight", "library", "web"}.contains(a.type))
-            m_errors << where + QStringLiteral(": type must be app, moonlight, library or web");
+        if (!QStringList{"app", "moonlight", "library", "web", "files"}.contains(a.type))
+            m_errors << where + QStringLiteral(": type must be app, moonlight, library, web or files");
+        if (a.type == QLatin1String("files")) {
+            QSet<QString> shareIds;
+            for (const ShareSpec &s : a.shares) {
+                if (!idRe.match(s.id).hasMatch() || shareIds.contains(s.id))
+                    m_errors << where + QStringLiteral(": share '%1' needs a unique id").arg(s.id);
+                shareIds.insert(s.id);
+                if (!s.path.startsWith(QLatin1Char('/')))
+                    m_errors << where + QStringLiteral(": share '%1' path must be absolute").arg(s.id);
+            }
+            if (a.shares.isEmpty())
+                m_errors << where + QStringLiteral(": files needs at least one share");
+        }
         if (a.type == QLatin1String("library")) {
             if (a.libraryDirectories.isEmpty() || a.libraryExtensions.isEmpty())
                 m_errors << where + QStringLiteral(": library needs directories and extensions");
@@ -363,10 +453,13 @@ bool Config::loadJson(const QByteArray &json)
             if (!a.libraryArguments.join(QLatin1Char(' ')).contains(QLatin1String("{file}")))
                 m_errors << where + QStringLiteral(": library.arguments must contain {file}");
         }
-        if (a.command.isEmpty() || a.command.first().isEmpty())
-            m_errors << where + QStringLiteral(": empty command");
-        else if (!a.command.first().startsWith(QLatin1Char('/')))
-            m_errors << where + QStringLiteral(": command[0] must be an absolute path");
+        // Files apps start nothing: the tile opens the shares.
+        if (a.type != QLatin1String("files")) {
+            if (a.command.isEmpty() || a.command.first().isEmpty())
+                m_errors << where + QStringLiteral(": empty command");
+            else if (!a.command.first().startsWith(QLatin1Char('/')))
+                m_errors << where + QStringLiteral(": command[0] must be an absolute path");
+        }
         if (a.startTimeout <= 0 || a.stopTimeout <= 0 || a.hookTimeout <= 0)
             m_errors << where + QStringLiteral(": timeouts must be > 0");
         for (const QString &re : {a.readyAppIdRegex, a.readyTitleRegex})
@@ -443,7 +536,8 @@ void Config::validateBackground(const QString &where, const QVariantMap &bg)
 
     auto checkImage = [this](const QString &where, const QString &path) {
         if (path.startsWith(QLatin1String("builtin:"))) {
-            if (!QFileInfo::exists(QStringLiteral(":/backgrounds/%1.svg").arg(path.mid(8))))
+            if (!QFileInfo::exists(QStringLiteral(":/backgrounds/%1.svg").arg(path.mid(8)))
+                && !QFileInfo::exists(QStringLiteral(":/backgrounds/%1.jpg").arg(path.mid(8))))
                 m_errors << QStringLiteral("%1: unknown builtin background '%2'").arg(where, path);
         } else if (!path.startsWith(QLatin1Char('/'))) {
             m_errors << QStringLiteral("%1: '%2' must be an absolute path or builtin:<name>").arg(where, path);
@@ -484,6 +578,8 @@ void Config::loadDemoApps()
     a.command = {"/bin/true"};
     a.readyAnyWindow = true;
     a.exitOnWindowClosed = true;
+    a.whileSuspended = "mute";
+    a.exclusive = "game";
     m_apps << a;
     AppSpec w;
     w.id = "wii";
@@ -502,6 +598,8 @@ void Config::loadDemoApps()
     w.playersLabel = "Wii Remotes";
     w.saveCommand = {"/bin/true", "save", "{slot}"};
     w.loadCommand = {"/bin/true", "load", "{slot}"};
+    w.whileSuspended = "freeze";
+    w.exclusive = "game";
     m_apps << w;
     AppSpec b;
     b.id = "android-tv";
@@ -513,6 +611,49 @@ void Config::loadDemoApps()
     b.readyAnyWindow = true;
     b.exitOnWindowClosed = true;
     m_apps << b;
+    AppSpec f;
+    f.id = "photos";
+    f.label = "Photos";
+    f.description = "Pictures and videos from the NAS";
+    f.icon = "builtin:files";
+    f.type = "files";
+    const QString demoRoot = qEnvironmentVariable("HTL_DEMO_FILES", QStringLiteral("/demo/Files"));
+    ShareSpec photos;
+    photos.id = "photos";
+    photos.label = "Photos";
+    photos.path = demoRoot + QStringLiteral("/Photos");
+    photos.kind = "local";
+    photos.gallery = true;
+    photos.patterns = {QStringLiteral("{year}/{year}-{month}-{day} {title}"), QStringLiteral("{year}/{title}")};
+    ShareSpec media;
+    media.id = "media";
+    media.label = "Media";
+    media.path = demoRoot + QStringLiteral("/Media");
+    media.kind = "smb";
+    f.shares = {photos, media};
+    m_apps << f;
+    AppSpec ap;
+    ap.id = "airplay";
+    ap.label = "AirPlay";
+    ap.description = "From an iPhone or iPad";
+    ap.icon = "builtin:cast";
+    ap.hidden = true;
+    ap.command = {"/bin/true"};
+    ap.readyAppId = "uxplay";
+    ap.readyWindowOptional = true;
+    ap.exitOnWindowClosed = false;
+    m_apps << ap;
+}
+
+const ShareSpec *Config::share(const QString &appId, const QString &shareId) const
+{
+    const AppSpec *a = app(appId);
+    if (!a)
+        return nullptr;
+    for (const ShareSpec &s : a->shares)
+        if (s.id == shareId)
+            return &s;
+    return nullptr;
 }
 
 const AppSpec *Config::moonlightApp() const
@@ -572,7 +713,7 @@ QVariantList Config::sections() const
         QVariantList apps;
         for (const QString &id : s.apps) {
             const int i = indexOf(id);
-            if (i >= 0 && !placed.contains(id)) {
+            if (i >= 0 && !placed.contains(id) && !m_apps[i].hidden) {
                 apps << i;
                 placed.insert(id);
             }
@@ -582,7 +723,7 @@ QVariantList Config::sections() const
     }
     QVariantList rest;
     for (int i = 0; i < m_apps.size(); ++i)
-        if (!placed.contains(m_apps[i].id))
+        if (!placed.contains(m_apps[i].id) && !m_apps[i].hidden)
             rest << i;
     if (!rest.isEmpty())
         out << QVariantMap{{"id", QStringLiteral("apps")},

@@ -54,7 +54,7 @@
       behavior.network.networkmanager = true;
       behavior.idle = {
         timeout = 4;
-        background = { type = "slideshow"; images = [ "builtin:mountains" ]; directory = "/var/lib/photos"; };
+        background = { type = "slideshow"; images = [ "builtin:lake" ]; directory = "/var/lib/photos"; };
       };
       apps = [{
         id = "term";

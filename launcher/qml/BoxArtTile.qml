@@ -1,8 +1,8 @@
 import QtQuick
 
 // Box art card (200×267, radius 20). Focused: lifts from the bottom-left,
-// rings and shows its name below; the others rest dimmed. A "Running" badge
-// marks what runs on the host right now.
+// rings and shows its name below; the others rest dimmed. The game that is
+// still running (suspended, or on the streaming PC) shows it like home does.
 Item {
     id: root
     property string name
@@ -62,27 +62,12 @@ Item {
         }
         FocusFrame { shown: root.focused }
 
-        Rectangle {
+        // Still running (suspended, or on the host): A picks it up again.
+        RunningOverlay {
             visible: root.running
-            x: Theme.px(12)
-            y: Theme.px(12)
-            height: Theme.px(36)
-            width: badge.implicitWidth + Theme.px(24)
-            radius: height / 2
-            color: Theme.accent
-            Row {
-                id: badge
-                anchors.centerIn: parent
-                spacing: Theme.px(4)
-                Icon { name: "play"; size: Theme.px(20); tint: Theme.onFocus; anchors.verticalCenter: parent.verticalCenter }
-                Label {
-                    text: "Running"
-                    font.pixelSize: Theme.px(18)
-                    font.weight: Font.DemiBold
-                    color: Theme.onFocus
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-            }
+            text: "Resume"
+            textSize: Theme.px(26)
+            margin: Theme.px(20)
         }
     }
     Label {

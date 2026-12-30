@@ -16,6 +16,8 @@
     # the stream ends when the process does.
     exitWhen.windowClosed = false;
     timeouts = { start = 30; stop = 10; };
+    # Suspend disconnects: the game keeps running on the PC, nothing runs here.
+    suspend = { whileSuspended = "mute"; exclusive = "game"; };
   };
 
   # Android through Waydroid's full UI. The session runs inside the managed
@@ -35,6 +37,8 @@
     # Android may recreate its surface while booting; track the session instead.
     exitWhen.windowClosed = false;
     timeouts = { start = 90; stop = 30; };
+    # Video and music keep playing behind home and on the sleep screen.
+    suspend.whileSuspended = "play";
   };
 
   # Dolphin (Wii / GameCube) as a game library: the tile shows the games in
@@ -63,5 +67,7 @@
     ready.window.any = true;
     exitWhen.windowClosed = false;
     timeouts = { start = 30; stop = 15; };
+    # Suspended: frozen (no CPU), and it resumes on the exact frame.
+    suspend = { whileSuspended = "freeze"; exclusive = "game"; };
   };
 }

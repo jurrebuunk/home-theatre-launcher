@@ -3,6 +3,7 @@
 #include "MoonlightProtocol.h"
 
 #include <QDBusMessage>
+#include <QHash>
 #include <QObject>
 #include <QSet>
 #include <QTimer>
@@ -159,6 +160,14 @@ private:
     QSet<QString> m_artRequested;
     QString m_message;
     QTimer m_refreshTimer;
+    // Suspended streams: start one again, quit it on its host, or notice
+    // that the host ended it.
+    void resumeSession(const QVariantMap &session);
+    void closeOnHost(const QVariantMap &session);
+    void checkSuspended();
+    QTimer m_suspendCheck;
+    bool m_wasStreaming = false;
+    QHash<QString, qint64> m_quitUntil; // host → until when a just-quit game is not picked up again
 
     // Pairing
     QVariantMap m_pairing;

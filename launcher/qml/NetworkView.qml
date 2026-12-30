@@ -200,6 +200,7 @@ FocusScope {
 
         // Wi-Fi networks
         Flickable {
+            FastWheel {}
             id: list
             visible: root.wifi
             anchors.top: tabs.bottom

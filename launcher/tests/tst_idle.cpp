@@ -67,9 +67,9 @@ private Q_SLOTS:
             QVERIFY(f.open(QIODevice::WriteOnly));
         }
         const QStringList urls = IdleMonitor::resolveImages(
-            {{"type", "slideshow"}, {"images", QStringList{"builtin:mountains"}}, {"directory", dir.path()}});
+            {{"type", "slideshow"}, {"images", QStringList{"builtin:lake"}}, {"directory", dir.path()}});
         QCOMPARE(urls.size(), 4);
-        QCOMPARE(urls.at(0), QStringLiteral("image://icon/background/mountains"));
+        QCOMPARE(urls.at(0), QStringLiteral("image://icon/background/lake"));
         QVERIFY(urls.at(1).endsWith("/a.png"));
         QVERIFY(urls.at(2).endsWith("/b.jpg"));
         QVERIFY(urls.at(3).endsWith("/c.webp"));

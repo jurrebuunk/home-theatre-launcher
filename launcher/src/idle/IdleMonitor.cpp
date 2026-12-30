@@ -69,6 +69,11 @@ void IdleMonitor::enter()
     setIdle(true);
 }
 
+void IdleMonitor::sleep()
+{
+    setIdle(true);
+}
+
 void IdleMonitor::setIdle(bool idle)
 {
     if (idle == m_idle)

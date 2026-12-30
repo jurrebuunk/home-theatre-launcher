@@ -7,6 +7,7 @@ import QtQuick
 // closes.
 FocusScope {
     id: root
+    readonly property bool textEntry: true // physical letters stay letters (KeyAliases)
     property string initialText
     signal closeRequested()
     signal openApp(int index)
@@ -29,6 +30,8 @@ FocusScope {
         const out = []
         for (let i = 0; i < Cfg.apps.length; ++i) {
             const a = Cfg.apps[i]
+            if (a.hidden)
+                continue
             const label = (a.label || "").toLowerCase()
             const hay = label + " " + (a.description || "").toLowerCase() + " " + (a.type || "") + " " + a.id
             if (!words.every(w => hay.includes(w)))
@@ -89,6 +92,7 @@ FocusScope {
         // One home card per row, shorter; the margins keep the focus ring
         // inside the clip.
         ListView {
+            FastWheel {}
             id: list
             readonly property real pad: Theme.focusOffset + Theme.focusWidth + Theme.px(2)
             anchors.top: heading.bottom

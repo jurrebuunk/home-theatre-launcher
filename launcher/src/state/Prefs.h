@@ -39,6 +39,10 @@ public:
     Q_INVOKABLE QVariantList saveTimes(const QString &appId, const QString &game, int slotCount) const;
     void recordSave(const QString &appId, const QString &game, int slot, qint64 when);
 
+    // Files: how a share's gallery is shown (groupBy, newestFirst, videos), per "<app>/<share>".
+    Q_INVOKABLE QVariantMap filesView(const QString &key) const;
+    Q_INVOKABLE void setFilesView(const QString &key, const QVariantMap &view);
+
     // `moonlight stream` options for the current stream settings.
     QStringList streamArguments() const;
 

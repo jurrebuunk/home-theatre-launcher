@@ -13,6 +13,7 @@ Row {
             Glyph {
                 id: glyph
                 action: modelData.a
+                letter: modelData.k || ""
                 size: Theme.px(36)
                 anchors.verticalCenter: parent.verticalCenter
             }
